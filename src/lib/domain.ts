@@ -84,8 +84,11 @@ function resolveStore(ingredient: IngredientInput, householdDefaults: HouseholdS
     if (!STORE_CODES.includes(ingredient.defaultStore)) throw new Error(`Invalid store code: ${ingredient.defaultStore}`);
     return ingredient.defaultStore;
   }
-  const legacyDefault = (householdDefaults as Record<string, StoreCode | null>).defaultStore;
-  if (legacyDefault) return legacyDefault;
+  const legacyDefault = (householdDefaults as Record<string, unknown>).defaultStore;
+  if (legacyDefault !== undefined && legacyDefault !== null && legacyDefault !== "" && !isStoreCode(legacyDefault)) {
+    throw new Error(`Invalid store code: ${String(legacyDefault)}`);
+  }
+  if (legacyDefault) return legacyDefault as StoreCode;
   return "UNASSIGNED";
 }
 

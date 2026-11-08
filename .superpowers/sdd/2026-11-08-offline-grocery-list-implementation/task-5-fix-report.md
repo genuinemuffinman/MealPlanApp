@@ -25,3 +25,11 @@ Fixed the final offline grocery review findings:
 - `git diff --check` — PASS.
 
 The test runner still emits the repository's existing Vite config-loader deprecation warning; it does not affect the passing result.
+
+## Domain-validation regression fix
+
+- Scope: direct runtime calls to `buildGroceryList()` now validate a non-null household `defaultStore` before applying the fallback, matching the existing ingredient-level validation and preserving explicit single-default semantics.
+- TDD RED: added a regression assertion for `{ defaultStore: "NOT_A_STORE" } as never`; `npm test -- --run tests/domain.test.ts` failed 1 test because the call did not throw.
+- TDD GREEN: after the minimal `resolveStore()` validation guard, the focused suite passed 17/17 tests and the full suite passed 17/17 tests.
+- Verification: `npm run lint` PASS; `npm run build` PASS; `git diff --check` PASS.
+- Concern: Vitest continues to emit the existing Vite `configLoader: 'native'` deprecation warning; no functional failures remain.

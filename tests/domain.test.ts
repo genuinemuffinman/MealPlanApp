@@ -28,6 +28,7 @@ describe("alpha domain rules", () => {
   it("accepts supported store codes and rejects invalid store codes at the type boundary", () => {
     expect(STORE_CODES).toEqual(["KROGER", "ALDI", "WALMART", "COSTCO", "SAMS_CLUB"]);
     expect(() => buildGroceryList([{ id: "r", name: "Rice", servings: 1, ingredients: [{ name: "rice", quantity: 1, unit: "lb", defaultStore: "NOT_A_STORE" as never }] }], [], {})).toThrow(/store/i);
+    expect(() => buildGroceryList([{ id: "r", name: "Rice", servings: 1, ingredients: [{ name: "rice", quantity: 1, unit: "lb" }] }], [], { defaultStore: "NOT_A_STORE" } as never)).toThrow(/store/i);
   });
 
   it("normalizes recipe constraints and rejects invalid store preferences", () => {
