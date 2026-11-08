@@ -29,6 +29,38 @@ export function normalizeIngredientName(name: string): string {
   return name.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+function isStoreCode(value: unknown): value is StoreCode {
+  return typeof value === "string" && STORE_CODES.includes(value as StoreCode);
+}
+
+export function normalizeRecipeIngredient(input: Omit<IngredientInput, "defaultStore"> & { defaultStore?: unknown }): IngredientInput {
+  const rawDefaultStore = input.defaultStore;
+  const defaultStore: StoreCode | null = rawDefaultStore == null || rawDefaultStore === ""
+    ? null
+    : typeof rawDefaultStore === "string" ? rawDefaultStore.trim() as StoreCode : rawDefaultStore as StoreCode;
+  if (defaultStore !== null && !isStoreCode(defaultStore)) throw new Error(`Invalid store code: ${String(defaultStore)}`);
+  const requiredBrand = input.requiredBrand?.trim().replace(/\s+/g, " ") || null;
+  return {
+    ...input,
+    name: input.name.trim().replace(/\s+/g, " "),
+    unit: input.unit.trim().replace(/\s+/g, " "),
+    allowGeneric: input.allowGeneric ?? true,
+    requiredBrand,
+    defaultStore,
+  };
+}
+
+export function validateStorePreferences(input: unknown): Partial<Record<StoreCode, StoreCode | null>> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Store preferences must be an object.");
+  const result: Partial<Record<StoreCode, StoreCode | null>> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (!isStoreCode(key)) throw new Error(`Invalid store code: ${key}`);
+    if (value !== null && !isStoreCode(value)) throw new Error(`Invalid store code: ${String(value)}`);
+    result[key] = value as StoreCode | null;
+  }
+  return result;
+}
+
 function normalizeUnit(unit: string): string {
   const normalized = unit.trim().replace(/\s+/g, " ").toLowerCase();
   return normalized.length > 1 && normalized.endsWith("s") ? normalized.slice(0, -1) : normalized;

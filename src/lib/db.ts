@@ -20,7 +20,17 @@ async function ensureSchema() {
           recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
           name TEXT NOT NULL,
           quantity NUMERIC NOT NULL DEFAULT 1,
-          unit TEXT NOT NULL DEFAULT ''
+          unit TEXT NOT NULL DEFAULT '',
+          allow_generic BOOLEAN NOT NULL DEFAULT TRUE,
+          required_brand TEXT,
+          default_store TEXT
+        );
+        ALTER TABLE ingredients ADD COLUMN IF NOT EXISTS allow_generic BOOLEAN NOT NULL DEFAULT TRUE;
+        ALTER TABLE ingredients ADD COLUMN IF NOT EXISTS required_brand TEXT;
+        ALTER TABLE ingredients ADD COLUMN IF NOT EXISTS default_store TEXT;
+        CREATE TABLE IF NOT EXISTS household_store_preferences (
+          household_id TEXT PRIMARY KEY,
+          defaults JSONB NOT NULL DEFAULT '{}'::jsonb
         );
         CREATE TABLE IF NOT EXISTS pantry_items (
           id TEXT PRIMARY KEY,

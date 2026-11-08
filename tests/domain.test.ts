@@ -6,6 +6,8 @@ import {
   tenDates,
   validatePantry,
   validateRecipe,
+  normalizeRecipeIngredient,
+  validateStorePreferences,
 } from "@/lib/domain";
 
 describe("alpha domain rules", () => {
@@ -25,6 +27,16 @@ describe("alpha domain rules", () => {
   it("accepts supported store codes and rejects invalid store codes at the type boundary", () => {
     expect(STORE_CODES).toEqual(["KROGER", "ALDI", "WALMART", "COSTCO", "SAMS_CLUB"]);
     expect(() => buildGroceryList([{ id: "r", name: "Rice", servings: 1, ingredients: [{ name: "rice", quantity: 1, unit: "lb", defaultStore: "NOT_A_STORE" as never }] }], [], {})).toThrow(/store/i);
+  });
+
+  it("normalizes recipe constraints and rejects invalid store preferences", () => {
+    expect(normalizeRecipeIngredient({ name: "  Olive   Oil ", quantity: 1, unit: " tbsp ", requiredBrand: "  Acme  ", defaultStore: " ALDI " })).toMatchObject({
+      name: "Olive Oil", unit: "tbsp", requiredBrand: "Acme", defaultStore: "ALDI", allowGeneric: true,
+    });
+    expect(() => normalizeRecipeIngredient({ name: "rice", quantity: 1, unit: "lb", defaultStore: "NOPE" })).toThrow(/store/i);
+    expect(validateStorePreferences({ ALDI: "WALMART", KROGER: null })).toEqual({ ALDI: "WALMART", KROGER: null });
+    expect(() => validateStorePreferences({ ALDI: "NOPE" })).toThrow(/store/i);
+    expect(() => validateStorePreferences({ defaultStore: "ALDI" })).toThrow(/store/i);
   });
 
   it("normalizes names and defaults legacy ingredient constraints", () => {
