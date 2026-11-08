@@ -46,6 +46,17 @@ describe("alpha domain rules", () => {
     ]);
   });
 
+  it("preserves legacy recipe ingredients that omit unit", () => {
+    expect(normalizeRecipeIngredient({ name: "salt", quantity: 1 } as never)).toMatchObject({
+      name: "salt", unit: "", allowGeneric: true,
+    });
+  });
+
+  it("rejects malformed allowGeneric values at recipe input validation", () => {
+    expect(() => normalizeRecipeIngredient({ name: "salt", quantity: 1, unit: "tsp", allowGeneric: "false" } as never))
+      .toThrow("allowGeneric must be a boolean.");
+  });
+
   it("aggregates compatible ingredients and preserves recipe provenance", () => {
     const list = buildGroceryList([
       { id: "one", name: "Chili", servings: 2, ingredients: [{ name: "beans", quantity: 1, unit: "can" }] },

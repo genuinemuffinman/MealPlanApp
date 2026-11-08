@@ -34,6 +34,9 @@ function isStoreCode(value: unknown): value is StoreCode {
 }
 
 export function normalizeRecipeIngredient(input: Omit<IngredientInput, "defaultStore"> & { defaultStore?: unknown }): IngredientInput {
+  if (input.allowGeneric !== undefined && typeof input.allowGeneric !== "boolean") {
+    throw new Error("allowGeneric must be a boolean.");
+  }
   const rawDefaultStore = input.defaultStore;
   const defaultStore: StoreCode | null = rawDefaultStore == null || rawDefaultStore === ""
     ? null
@@ -43,7 +46,7 @@ export function normalizeRecipeIngredient(input: Omit<IngredientInput, "defaultS
   return {
     ...input,
     name: input.name.trim().replace(/\s+/g, " "),
-    unit: input.unit.trim().replace(/\s+/g, " "),
+    unit: input.unit?.trim().replace(/\s+/g, " ") ?? "",
     allowGeneric: input.allowGeneric ?? true,
     requiredBrand,
     defaultStore,

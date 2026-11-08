@@ -35,3 +35,17 @@
 - This report
 
 Unrelated pre-existing untracked `docs/superpowers/` content was left untouched.
+
+## Task 2 review fixes
+
+- `normalizeRecipeIngredient` now maps an omitted legacy `unit` to `""` instead of calling `.trim()` on `undefined`.
+- `normalizeRecipeIngredient` now rejects non-boolean `allowGeneric` values with the deterministic message `allowGeneric must be a boolean.`; the recipes API catches this normalization error and returns HTTP 400.
+- Added regression tests covering omitted `unit` and malformed `allowGeneric: "false"`.
+
+## Fix verification
+
+- `npm test -- --run tests/domain.test.ts` — PASS (13 tests).
+- `npm test -- --run` — PASS (1 file, 13 tests).
+- `npm run build` — PASS.
+- `git diff --check` — PASS.
+- `npm run lint` — FAIL on the same pre-existing unrelated `src/app/page.tsx:26` error.
