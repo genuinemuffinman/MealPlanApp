@@ -1,0 +1,91 @@
+import { NextResponse } from "next/server";
+import { query } from "@/lib/db";
+import {
+  STORE_CODES,
+  buildGroceryList,
+  type IngredientInput,
+  type PantryInput,
+  type PlannedRecipe,
+  type StoreCode,
+  validateStorePreferences,
+} from "@/lib/domain";
+
+export type GroceryListRow = {
+  plan_date: string | Date;
+  recipe_id: string | null;
+  recipe_name: string | null;
+  recipe_servings: number | string | null;
+  ingredient_name: string | null;
+  ingredient_quantity: number | string | null;
+  ingredient_unit: string | null;
+  allow_generic: boolean | null;
+  required_brand: string | null;
+  default_store: StoreCode | null;
+};
+
+function numberValue(value: number | string | null): number {
+  return typeof value === "number" ? value : Number(value ?? 0);
+}
+
+export function mapGroceryListRows(rows: GroceryListRow[]): PlannedRecipe[] {
+  const recipes = new Map<string, PlannedRecipe>();
+  for (const row of rows) {
+    if (!row.recipe_id || !row.recipe_name || row.recipe_servings == null || row.ingredient_name == null) continue;
+    const recipe = recipes.get(row.recipe_id) ?? {
+      id: row.recipe_id,
+      name: row.recipe_name,
+      servings: numberValue(row.recipe_servings),
+      plannedServings: undefined,
+      ingredients: [],
+    };
+    const ingredient: IngredientInput = {
+      name: row.ingredient_name,
+      quantity: numberValue(row.ingredient_quantity),
+      unit: row.ingredient_unit ?? "",
+      allowGeneric: row.allow_generic ?? true,
+      requiredBrand: row.required_brand,
+      defaultStore: row.default_store,
+    };
+    recipe.ingredients.push(ingredient);
+    recipes.set(row.recipe_id, recipe);
+  }
+  return [...recipes.values()];
+}
+
+type PantryRow = Pick<PantryInput, "name" | "unit" | "location" | "expiryDate" | "requiredBrand"> & {
+  quantity: number | string;
+  allow_generic?: boolean;
+};
+
+const stores = [...STORE_CODES, "UNASSIGNED"] as const;
+
+export async function GET() {
+  const [planned, pantry, preferences] = await Promise.all([
+    query<GroceryListRow>(`
+      SELECT e.plan_date, r.id AS recipe_id, r.name AS recipe_name, r.servings AS recipe_servings,
+             i.name AS ingredient_name, i.quantity AS ingredient_quantity, i.unit AS ingredient_unit,
+             i.allow_generic, i.required_brand, i.default_store
+      FROM meal_plan_entries e
+      JOIN recipes r ON r.id = e.recipe_id
+      JOIN ingredients i ON i.recipe_id = r.id
+      WHERE e.household_id = 'default' AND r.household_id = 'default'
+      ORDER BY e.plan_date, r.id, i.id
+    `),
+    query<PantryRow>(`SELECT name, quantity, unit, location, expiry_date AS "expiryDate", TRUE AS allow_generic, NULL AS required_brand FROM pantry_items WHERE household_id = 'default' ORDER BY id`),
+    query<{ defaults: unknown }>("SELECT defaults FROM household_store_preferences WHERE household_id = 'default'"),
+  ]);
+
+  const pantryItems: PantryInput[] = pantry.rows.map((row) => ({
+    name: row.name,
+    quantity: numberValue(row.quantity),
+    unit: row.unit,
+    location: row.location,
+    expiryDate: row.expiryDate,
+    allowGeneric: row.allow_generic ?? true,
+    requiredBrand: row.requiredBrand ?? null,
+  }));
+  const householdDefaults = preferences.rows[0] ? validateStorePreferences(preferences.rows[0].defaults) : {};
+  const items = buildGroceryList(mapGroceryListRows(planned.rows), pantryItems, householdDefaults);
+
+  return NextResponse.json({ livePrices: false, items, stores });
+}

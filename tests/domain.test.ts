@@ -9,6 +9,7 @@ import {
   normalizeRecipeIngredient,
   validateStorePreferences,
 } from "@/lib/domain";
+import { mapGroceryListRows } from "@/app/api/grocery-list/route";
 
 describe("alpha domain rules", () => {
   it("requires a recipe name and ingredient", () => {
@@ -93,6 +94,14 @@ describe("alpha domain rules", () => {
       { name: "rice", quantity: 99, unit: "oz", location: "PANTRY" },
     ], {});
     expect(list[0]).toMatchObject({ quantity: 5, unit: "lb" });
+  });
+
+  it("maps planned recipe rows and excludes unassigned recipes", () => {
+    const mapped = mapGroceryListRows([
+      { plan_date: "2026-01-01", recipe_id: "r1", recipe_name: "Chili", recipe_servings: 2, ingredient_name: "Beans", ingredient_quantity: "2", ingredient_unit: "cans", allow_generic: true, required_brand: null, default_store: null },
+      { plan_date: "2026-01-02", recipe_id: null, recipe_name: null, recipe_servings: null, ingredient_name: null, ingredient_quantity: null, ingredient_unit: null, allow_generic: null, required_brand: null, default_store: null },
+    ]);
+    expect(mapped).toEqual([{ id: "r1", name: "Chili", servings: 2, plannedServings: undefined, ingredients: [{ name: "Beans", quantity: 2, unit: "cans", allowGeneric: true, requiredBrand: null, defaultStore: null }] }]);
   });
 
   it("uses ingredient store, then household default, then UNASSIGNED", () => {
