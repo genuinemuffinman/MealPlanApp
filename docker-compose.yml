@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mealplan
+      POSTGRES_USER: mealplan
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-this-alpha-password}
+    volumes:
+      - mealplan-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mealplan -d mealplan"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://mealplan:${POSTGRES_PASSWORD:-change-this-alpha-password}@db:5432/mealplan
+      NODE_ENV: production
+    ports:
+      - "${APP_PORT:-3000}:3000"
+volumes:
+  mealplan-db:

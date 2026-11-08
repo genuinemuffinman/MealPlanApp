@@ -1,0 +1,66 @@
+import { Pool, type QueryResultRow } from "pg";
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://mealplan:mealplan@localhost:5432/mealplan" });
+let schemaReady: Promise<void> | undefined;
+
+async function ensureSchema() {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS recipes (
+          id TEXT PRIMARY KEY,
+          household_id TEXT NOT NULL DEFAULT 'default',
+          name TEXT NOT NULL,
+          servings INTEGER NOT NULL DEFAULT 4,
+          instructions TEXT NOT NULL DEFAULT '',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS ingredients (
+          id TEXT PRIMARY KEY,
+          recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          quantity NUMERIC NOT NULL DEFAULT 1,
+          unit TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS pantry_items (
+          id TEXT PRIMARY KEY,
+          household_id TEXT NOT NULL DEFAULT 'default',
+          name TEXT NOT NULL,
+          quantity NUMERIC NOT NULL DEFAULT 1,
+          unit TEXT NOT NULL DEFAULT '',
+          location TEXT NOT NULL DEFAULT 'PANTRY',
+          expiry_date DATE
+        );
+        CREATE TABLE IF NOT EXISTS meal_plan_entries (
+          id TEXT PRIMARY KEY,
+          household_id TEXT NOT NULL DEFAULT 'default',
+          plan_date DATE NOT NULL,
+          recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL,
+          UNIQUE(household_id, plan_date)
+        );
+      `);
+    })().catch((error) => { schemaReady = undefined; throw error; });
+  }
+  return schemaReady;
+}
+
+export async function query<T extends QueryResultRow = QueryResultRow>(text: string, values: unknown[] = []) {
+  await ensureSchema();
+  return pool.query<T>(text, values);
+}
+
+export async function withTransaction<T>(work: (client: { query: typeof pool.query }) => Promise<T>) {
+  await ensureSchema();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
+}
+
+export function newId() { return crypto.randomUUID(); }
