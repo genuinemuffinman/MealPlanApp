@@ -14,7 +14,6 @@ export type RecipeIngredient = IngredientInput;
 export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[] };
 export type PlannedRecipe = { id: string; name: string; servings: number; ingredients: IngredientInput[]; plannedServings?: number };
 export type PantryInput = { name: string; quantity: number; unit: string; location: string; expiryDate?: string; allowGeneric?: boolean; requiredBrand?: string | null };
-export type GrocerySource = { recipeName: string };
 export type GroceryItem = {
   key: string;
   name: string;
@@ -72,7 +71,7 @@ export function buildGroceryList(
       const name = normalizeIngredientName(ingredient.name);
       const unit = normalizeUnit(ingredient.unit);
       const allowGeneric = ingredient.allowGeneric ?? true;
-      const requiredBrand = normalizeBrand(ingredient.requiredBrand);
+      const requiredBrand = allowGeneric ? null : normalizeBrand(ingredient.requiredBrand);
       const store = resolveStore(ingredient, householdDefaults);
       const key = [name, unit, allowGeneric ? "generic" : "strict", requiredBrand ?? "", store].join("|");
       const existing = aggregated.get(key);

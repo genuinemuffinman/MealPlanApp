@@ -47,3 +47,22 @@ To be recorded after this report and the final verification: `feat: add offline 
 
 - The plan’s `householdDefaults` type is a map from supported store codes to store codes, which is semantically unusual for a single household fallback. The implementation follows that declared interface deterministically: the first non-null configured value in `STORE_CODES` order is used, with an additional runtime-compatible `defaultStore` property path. This matches the task’s requested precedence tests but may need alignment if a later task changes the preference shape.
 - The repository-wide lint failure predates this task and is outside the requested domain slice.
+
+## Review Fix Report
+
+- Added a regression test covering `allowGeneric: true` with a supplied required brand, aggregation with an unbranded generic ingredient, and subtraction of branded pantry stock.
+- Corrected grocery normalization so `requiredBrand` is ignored (and exposed as `null`) whenever generic substitutions are allowed; this also makes the aggregation key brand-independent for that case.
+- Removed the unused `GrocerySource` type to keep the domain types consistent with the implemented `GroceryItem` shape.
+
+### Verification
+
+- Red test before implementation: `npm test -- --run tests/domain.test.ts` — FAIL (expected two items instead of one).
+- `npm test -- --run tests/domain.test.ts` — PASS (10 tests).
+- `npm test -- --run` — PASS (1 file, 10 tests).
+- `npx tsc --noEmit` — PASS.
+- `git diff --check` — PASS.
+
+### Fix Concerns
+
+- Vitest continues to emit the pre-existing Vite `configLoader: 'native'` warning.
+- The existing repository-wide lint issue in `src/app/page.tsx` was not rerun or changed; it remains outside this fix scope.

@@ -51,6 +51,17 @@ describe("alpha domain rules", () => {
     expect(list).toHaveLength(2);
   });
 
+  it("ignores a supplied brand when generic substitutions are allowed", () => {
+    const list = buildGroceryList([
+      { id: "one", name: "A", servings: 1, ingredients: [{ name: "milk", quantity: 1, unit: "carton", requiredBrand: "Brand A", allowGeneric: true }] },
+      { id: "two", name: "B", servings: 1, ingredients: [{ name: "milk", quantity: 2, unit: "carton" }] },
+    ], [
+      { name: "milk", quantity: 1, unit: "carton", location: "PANTRY", requiredBrand: "Brand B" },
+    ], {});
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ quantity: 2, allowGeneric: true, requiredBrand: null });
+  });
+
   it("subtracts matching pantry stock, preserves unit mismatches, and scales servings", () => {
     const list = buildGroceryList([
       { id: "r", name: "Curry", servings: 2, plannedServings: 6, ingredients: [{ name: "rice", quantity: 2, unit: "lb" }] },
