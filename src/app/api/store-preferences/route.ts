@@ -5,11 +5,11 @@ import { validateStorePreferences } from "@/lib/domain";
 const HOUSEHOLD_ID = "default";
 
 export async function GET() {
-  const result = await query<{ defaults: Record<string, string | null> }>(
+  const result = await query<{ defaults: unknown }>(
     "SELECT defaults FROM household_store_preferences WHERE household_id = $1",
     [HOUSEHOLD_ID],
   );
-  return NextResponse.json(result.rows[0]?.defaults ?? {});
+  return NextResponse.json(validateStorePreferences(result.rows[0]?.defaults ?? {}));
 }
 
 export async function POST(request: Request) {

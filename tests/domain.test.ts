@@ -35,9 +35,9 @@ describe("alpha domain rules", () => {
       name: "Olive Oil", unit: "tbsp", requiredBrand: "Acme", defaultStore: "ALDI", allowGeneric: true,
     });
     expect(() => normalizeRecipeIngredient({ name: "rice", quantity: 1, unit: "lb", defaultStore: "NOPE" })).toThrow(/store/i);
-    expect(validateStorePreferences({ ALDI: "WALMART", KROGER: null })).toEqual({ ALDI: "WALMART", KROGER: null });
+    expect(validateStorePreferences({ defaultStore: "WALMART" })).toEqual({ defaultStore: "WALMART" });
     expect(() => validateStorePreferences({ ALDI: "NOPE" })).toThrow(/store/i);
-    expect(() => validateStorePreferences({ defaultStore: "ALDI" })).toThrow(/store/i);
+    expect(() => validateStorePreferences({ defaultStore: "NOPE" })).toThrow(/store/i);
   });
 
   it("normalizes names and defaults legacy ingredient constraints", () => {
@@ -96,6 +96,23 @@ describe("alpha domain rules", () => {
     expect(list[0]).toMatchObject({ quantity: 5, unit: "lb" });
   });
 
+  it("allocates pantry stock cumulatively across split store items in item order", () => {
+    const list = buildGroceryList([
+      { id: "r", name: "Meals", servings: 1, ingredients: [
+        { name: "milk", quantity: 2, unit: "cartons", defaultStore: "ALDI" },
+        { name: "milk", quantity: 2, unit: "cartons", defaultStore: "KROGER" },
+      ] },
+    ], [{ name: "milk", quantity: 3, unit: "cartons", location: "FRIDGE" }], {});
+    expect(list.map(item => [item.store, item.quantity])).toEqual([["KROGER", 1]]);
+  });
+
+  it("rounds scaled decimal quantities to six decimal places", () => {
+    const list = buildGroceryList([
+      { id: "r", name: "Meals", servings: 3, plannedServings: 9, ingredients: [{ name: "spice", quantity: 0.1, unit: "tsp" }] },
+    ], [], {});
+    expect(list[0].quantity).toBe(0.3);
+  });
+
   it("maps planned recipe rows and excludes unassigned recipes", () => {
     const mapped = mapGroceryListRows([
       { plan_date: "2026-01-01", recipe_id: "r1", recipe_name: "Chili", recipe_servings: 2, ingredient_name: "Beans", ingredient_quantity: "2", ingredient_unit: "cans", allow_generic: true, required_brand: null, default_store: null },
@@ -104,14 +121,19 @@ describe("alpha domain rules", () => {
     expect(mapped).toEqual([{ id: "r1", name: "Chili", servings: 2, plannedServings: undefined, ingredients: [{ name: "Beans", quantity: 2, unit: "cans", allowGeneric: true, requiredBrand: null, defaultStore: null }] }]);
   });
 
-  it("uses ingredient store, then household default, then UNASSIGNED", () => {
+  it("uses ingredient store, then explicit household default, then UNASSIGNED", () => {
     const recipes = [{ id: "r", name: "Meals", servings: 1, ingredients: [
       { name: "a", quantity: 1, unit: "each", defaultStore: "ALDI" as const },
       { name: "b", quantity: 1, unit: "each" },
       { name: "c", quantity: 1, unit: "each" },
     ]}];
-    const list = buildGroceryList(recipes, [], { KROGER: "WALMART", ALDI: null });
+    const list = buildGroceryList(recipes, [], { defaultStore: "WALMART" });
     expect(list.map(item => item.store)).toEqual(["ALDI", "WALMART", "WALMART"]);
     expect(buildGroceryList([recipes[0]], [], {}).find(item => item.name === "c")?.store).toBe("UNASSIGNED");
+  });
+
+  it("does not infer a household default from conflicting legacy preferences", () => {
+    const recipes = [{ id: "r", name: "Meals", servings: 1, ingredients: [{ name: "rice", quantity: 1, unit: "lb" }] }];
+    expect(buildGroceryList(recipes, [], { KROGER: "ALDI", WALMART: "COSTCO" } as never)[0].store).toBe("UNASSIGNED");
   });
 });

@@ -1,6 +1,7 @@
 export const STORE_CODES = ["KROGER", "ALDI", "WALMART", "COSTCO", "SAMS_CLUB"] as const;
 export type StoreCode = typeof STORE_CODES[number];
 export type StoreAssignment = StoreCode | "UNASSIGNED";
+export type HouseholdStorePreferences = { defaultStore: StoreCode | null };
 
 export type IngredientInput = {
   name: string;
@@ -53,15 +54,19 @@ export function normalizeRecipeIngredient(input: Omit<IngredientInput, "defaultS
   };
 }
 
-export function validateStorePreferences(input: unknown): Partial<Record<StoreCode, StoreCode | null>> {
+export function validateStorePreferences(input: unknown): HouseholdStorePreferences {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Store preferences must be an object.");
-  const result: Partial<Record<StoreCode, StoreCode | null>> = {};
-  for (const [key, value] of Object.entries(input)) {
-    if (!isStoreCode(key)) throw new Error(`Invalid store code: ${key}`);
-    if (value !== null && !isStoreCode(value)) throw new Error(`Invalid store code: ${String(value)}`);
-    result[key] = value as StoreCode | null;
+  const entries = Object.entries(input);
+  const explicit = (input as { defaultStore?: unknown }).defaultStore;
+  if (explicit !== undefined && explicit !== null && explicit !== "" && !isStoreCode(explicit)) {
+    throw new Error(`Invalid store code: ${String(explicit)}`);
   }
-  return result;
+  if (explicit !== undefined) return { defaultStore: explicit === "" || explicit === null ? null : explicit as StoreCode };
+  if (entries.some(([key, value]) => !isStoreCode(key) || (value !== null && !isStoreCode(value)))) {
+    throw new Error("Invalid store code in preferences.");
+  }
+  const uniqueLegacyValues = Array.from(new Set(entries.filter(([, value]) => value !== null).map(([, value]) => value as StoreCode)));
+  return { defaultStore: uniqueLegacyValues.length === 1 ? uniqueLegacyValues[0] : null };
 }
 
 function normalizeUnit(unit: string): string {
@@ -74,30 +79,20 @@ function normalizeBrand(brand: string | null | undefined): string | null {
   return normalized || null;
 }
 
-function resolveStore(ingredient: IngredientInput, householdDefaults: Partial<Record<StoreCode, StoreCode | null>>): StoreAssignment {
+function resolveStore(ingredient: IngredientInput, householdDefaults: HouseholdStorePreferences | Partial<Record<StoreCode, StoreCode | null>>): StoreAssignment {
   if (ingredient.defaultStore !== undefined && ingredient.defaultStore !== null) {
     if (!STORE_CODES.includes(ingredient.defaultStore)) throw new Error(`Invalid store code: ${ingredient.defaultStore}`);
     return ingredient.defaultStore;
   }
   const legacyDefault = (householdDefaults as Record<string, StoreCode | null>).defaultStore;
-  if (legacyDefault) {
-    if (!STORE_CODES.includes(legacyDefault)) throw new Error(`Invalid store code: ${legacyDefault}`);
-    return legacyDefault;
-  }
-  for (const code of STORE_CODES) {
-    const selected = householdDefaults[code];
-    if (selected !== undefined && selected !== null) {
-      if (!STORE_CODES.includes(selected)) throw new Error(`Invalid store code: ${selected}`);
-      return selected;
-    }
-  }
+  if (legacyDefault) return legacyDefault;
   return "UNASSIGNED";
 }
 
 export function buildGroceryList(
   recipes: PlannedRecipe[],
   pantry: PantryInput[],
-  householdDefaults: Partial<Record<StoreCode, StoreCode | null>>,
+  householdDefaults: HouseholdStorePreferences | Partial<Record<StoreCode, StoreCode | null>>,
 ): GroceryItem[] {
   const aggregated = new Map<string, GroceryItem>();
   for (const recipe of recipes) {
@@ -119,19 +114,28 @@ export function buildGroceryList(
     }
   }
 
+  const remainingPantry = pantry.map(stock => Math.max(0, stock.quantity));
   aggregated.forEach(item => {
     let remaining = item.quantity;
-    for (const stock of pantry) {
+    for (let index = 0; index < pantry.length; index += 1) {
+      const stock = pantry[index];
       if (normalizeIngredientName(stock.name) !== item.name || normalizeUnit(stock.unit) !== item.unit) continue;
       const stockBrand = normalizeBrand(stock.requiredBrand);
       if (item.requiredBrand ? stockBrand !== item.requiredBrand : (!item.allowGeneric && stockBrand !== null)) continue;
-      remaining -= Math.max(0, stock.quantity);
+      const allocation = Math.min(remaining, remainingPantry[index]);
+      remaining -= allocation;
+      remainingPantry[index] -= allocation;
+      if (remaining <= 0) break;
     }
-    item.quantity = Math.max(0, remaining);
+    item.quantity = roundQuantity(Math.max(0, remaining));
   });
   const result: GroceryItem[] = [];
   aggregated.forEach(item => { if (item.quantity > 0) result.push(item); });
   return result;
+}
+
+function roundQuantity(value: number): number {
+  return Math.round((value + Number.EPSILON) * 1_000_000) / 1_000_000;
 }
 
 export function validateRecipe(input: RecipeInput) {
