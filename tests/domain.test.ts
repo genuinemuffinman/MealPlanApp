@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { tenDates, validatePantry, validateRecipe } from "@/lib/domain";
+import {
+  STORE_CODES,
+  buildGroceryList,
+  normalizeIngredientName,
+  tenDates,
+  validatePantry,
+  validateRecipe,
+} from "@/lib/domain";
 
 describe("alpha domain rules", () => {
   it("requires a recipe name and ingredient", () => {
@@ -13,5 +20,55 @@ describe("alpha domain rules", () => {
   it("generates exactly ten consecutive dates", () => {
     const dates = tenDates(new Date("2026-01-01T12:00:00Z"));
     expect(dates).toHaveLength(10); expect(dates[0]).toBe("2026-01-01"); expect(dates[9]).toBe("2026-01-10");
+  });
+
+  it("accepts supported store codes and rejects invalid store codes at the type boundary", () => {
+    expect(STORE_CODES).toEqual(["KROGER", "ALDI", "WALMART", "COSTCO", "SAMS_CLUB"]);
+    expect(() => buildGroceryList([{ id: "r", name: "Rice", servings: 1, ingredients: [{ name: "rice", quantity: 1, unit: "lb", defaultStore: "NOT_A_STORE" as never }] }], [], {})).toThrow(/store/i);
+  });
+
+  it("normalizes names and defaults legacy ingredient constraints", () => {
+    expect(normalizeIngredientName("  Jasmine   Rice ")).toBe("jasmine rice");
+    expect(buildGroceryList([{ id: "r", name: "Rice", servings: 1, ingredients: [{ name: "  Rice ", quantity: 1, unit: "lb" }] }], [], {})).toMatchObject([
+      { allowGeneric: true, requiredBrand: null },
+    ]);
+  });
+
+  it("aggregates compatible ingredients and preserves recipe provenance", () => {
+    const list = buildGroceryList([
+      { id: "one", name: "Chili", servings: 2, ingredients: [{ name: "beans", quantity: 1, unit: "can" }] },
+      { id: "two", name: "Tacos", servings: 2, ingredients: [{ name: " BEANS ", quantity: 2, unit: "cans" }] },
+    ], [], {});
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ name: "beans", quantity: 3, unit: "can", recipeNames: ["Chili", "Tacos"] });
+  });
+
+  it("keeps required-brand ingredients separate from generic ingredients", () => {
+    const list = buildGroceryList([
+      { id: "one", name: "A", servings: 1, ingredients: [{ name: "milk", quantity: 1, unit: "carton", requiredBrand: "Brand A", allowGeneric: false }] },
+      { id: "two", name: "B", servings: 1, ingredients: [{ name: "milk", quantity: 1, unit: "carton" }] },
+    ], [], {});
+    expect(list).toHaveLength(2);
+  });
+
+  it("subtracts matching pantry stock, preserves unit mismatches, and scales servings", () => {
+    const list = buildGroceryList([
+      { id: "r", name: "Curry", servings: 2, plannedServings: 6, ingredients: [{ name: "rice", quantity: 2, unit: "lb" }] },
+    ], [
+      { name: " RICE ", quantity: 1, unit: "lb", location: "PANTRY" },
+      { name: "rice", quantity: 99, unit: "oz", location: "PANTRY" },
+    ], {});
+    expect(list[0]).toMatchObject({ quantity: 5, unit: "lb" });
+  });
+
+  it("uses ingredient store, then household default, then UNASSIGNED", () => {
+    const recipes = [{ id: "r", name: "Meals", servings: 1, ingredients: [
+      { name: "a", quantity: 1, unit: "each", defaultStore: "ALDI" as const },
+      { name: "b", quantity: 1, unit: "each" },
+      { name: "c", quantity: 1, unit: "each" },
+    ]}];
+    const list = buildGroceryList(recipes, [], { KROGER: "WALMART", ALDI: null });
+    expect(list.map(item => item.store)).toEqual(["ALDI", "WALMART", "WALMART"]);
+    expect(buildGroceryList([recipes[0]], [], {}).find(item => item.name === "c")?.store).toBe("UNASSIGNED");
   });
 });
