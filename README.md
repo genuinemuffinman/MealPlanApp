@@ -12,6 +12,7 @@ The current alpha supports:
 - Tracking pantry, fridge, and freezer inventory
 - Recording decimal quantities, units, and optional expiry dates
 - Assigning saved recipes across exactly ten consecutive meal-plan days
+- Generating an offline grocery list grouped by store, with recipe ingredient constraints and household store defaults
 - PostgreSQL persistence
 - Docker Compose deployment for an Ubuntu Server VM
 
@@ -84,6 +85,10 @@ The tests cover the core validation rules and ten-day date generation. The Docke
 - `/api/recipes` — recipe list/create API
 - `/api/pantry` — pantry list/create API
 - `/api/meal-plan` — ten-day plan list/assignment API
+- `/api/grocery-list` — generated grocery items from planned recipes and pantry stock (`livePrices: false`)
+- `/api/store-preferences` — household store-default preferences
+
+The grocery list is intentionally offline in this alpha: it does not fetch live prices, inventory, or retailer data. Per-item store overrides in the interface are presentation-only and do not modify recipe or database data.
 
 ## Backup
 
@@ -112,5 +117,5 @@ docs/ALPHA_TESTING.md             Manual acceptance checklist
 1. Add edit and delete flows for recipes and pantry items.
 2. Add strict API schemas and controlled database migrations.
 3. Add Google authentication and household authorization.
-4. Add grocery-list generation from meal-plan recipes.
+4. Add live grocery price checks (not yet implemented).
 5. Add an Expo/React Native mobile client using the same backend and domain rules.
