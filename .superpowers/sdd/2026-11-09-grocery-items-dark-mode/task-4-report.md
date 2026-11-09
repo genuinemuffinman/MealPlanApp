@@ -2,7 +2,7 @@
 
 ## Scope
 
-Updated only the requested user-facing documentation plus this report:
+The initial Task 4 documentation verification pass was intentionally scoped to the requested user-facing documentation plus this report:
 
 - `README.md`
   - Documents manual grocery item entry (name, quantity, unit, store, note).
@@ -12,7 +12,7 @@ Updated only the requested user-facing documentation plus this report:
 - `CHANGELOG.md`
   - Added an Unreleased feature summary for manual items, purchased reconciliation, dark mode, and offline pricing limitations.
 
-No application source files were changed in Task 4.
+At that original pass, no application source files were changed. The initial browser verification then exposed a mismatch between the required behavior and the implementation: checked generated rows remained visible after regeneration. A later focused source/test correction changed regeneration to omit checked generated items, retain different or new generated keys, preserve unchecked manual items, and remove cleared state when a key leaves the current calculation. This report preserves the original failure and its evidence below while also recording the later passing rerun; the complete reviewed Task 4 package therefore includes that corrective source/test work in addition to the documentation above.
 
 ## Automated verification
 
