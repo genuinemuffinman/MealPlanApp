@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { parseStoredTheme, resolveTheme, STORAGE_KEY, type ThemeMode } from "@/lib/theme";
+import { parseStoredTheme, resolveTheme, subscribeToThemeMedia, STORAGE_KEY, type ThemeMode } from "@/lib/theme";
 
 const modes: ThemeMode[] = ["system", "light", "dark"];
 const labels: Record<ThemeMode, string> = { system: "System", light: "Light", dark: "Dark" };
@@ -12,20 +12,13 @@ export default function ThemeControl({ onChange }: { onChange?: (mode: ThemeMode
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const stored = parseStoredTheme(window.localStorage.getItem(STORAGE_KEY));
-    const apply = (nextMode: ThemeMode) => {
-      setMode(nextMode);
-      document.documentElement.setAttribute("data-theme", resolveTheme(nextMode, media.matches));
+    queueMicrotask(() => setMode(stored));
+    document.documentElement.setAttribute("data-theme", resolveTheme(stored, media.matches));
+    const handleMediaChange = () => {
+      document.documentElement.setAttribute("data-theme", resolveTheme("system", media.matches));
     };
-    apply(stored);
-    const onChange = () => {
-      const currentMode = parseStoredTheme(window.localStorage.getItem(STORAGE_KEY));
-      if (currentMode === "system") {
-        document.documentElement.setAttribute("data-theme", resolveTheme("system", media.matches));
-      }
-    };
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, []);
+    return subscribeToThemeMedia(stored, media, handleMediaChange);
+  }, [mode]);
 
   function changeMode(nextMode: ThemeMode) {
     window.localStorage.setItem(STORAGE_KEY, nextMode);
@@ -37,6 +30,9 @@ export default function ThemeControl({ onChange }: { onChange?: (mode: ThemeMode
 
   return <div className="theme-control" role="radiogroup" aria-label="Color theme">
     <span className="theme-label">Theme</span>
-    {modes.map((item) => <button key={item} type="button" role="radio" aria-checked={mode === item} className={mode === item ? "selected" : ""} onClick={() => changeMode(item)}>{labels[item]}</button>)}
+    {modes.map((item) => <label key={item} className={`theme-option${mode === item ? " selected" : ""}`}>
+      <input type="radio" name="theme-mode" value={item} checked={mode === item} onChange={() => changeMode(item)} />
+      <span>{labels[item]}</span>
+    </label>)}
   </div>;
 }

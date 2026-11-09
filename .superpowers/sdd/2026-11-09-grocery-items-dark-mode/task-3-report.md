@@ -87,3 +87,81 @@ No unrelated database or test changes were made.
 
 - `6e94b3c feat: add system-aware dark mode`
 - Report-only commit follows to include this report at the required path.
+
+## Fix round 2 review-correction evidence
+
+### Regression TDD
+
+Added `subscribeToThemeMedia` coverage in `tests/theme.test.ts` for listener lifecycle: Light/Dark install no listener, System installs exactly one, cleanup removes it, and Dark installs none.
+
+RED command:
+
+```bash
+npm test -- --run tests/theme.test.ts
+```
+
+Raw failure before implementation:
+
+```text
+TypeError: subscribeToThemeMedia is not a function
+```
+
+GREEN command:
+
+```bash
+npm test -- --run tests/theme.test.ts
+```
+
+Outcome: **PASS** — 1 file, 4 tests passed. The existing Vitest Vite config ESM warning remains.
+
+### Review fixes
+
+- `ThemeControl` now subscribes through `subscribeToThemeMedia` only for System; effect cleanup runs when changing to Light/Dark and a new System effect reinstalls it.
+- Replaced custom button radios with native radio inputs while preserving the visible three-option control. The temporary smoke test now verifies native `checked` semantics and activates the visible labels.
+- Added semantic tokens for input/form surfaces and borders, disabled surfaces, notice/status/error colors, row separators, and focus rings, including system-preference dark fallback; replaced relevant hard-coded UI colors.
+- Removed the unused `themeAttribute` helper and its test.
+
+### Browser smoke verification
+
+Target worktree server was verified with `readlink -f /proc/275488/cwd`:
+
+```text
+/home/isaac/Projects/mealplan-web/.worktrees/grocery-items-dark-mode
+```
+
+Final command:
+
+```bash
+cp /tmp/mealplan-theme.spec.ts /tmp/mealplan-playwright-tests/theme.spec.ts
+NODE_PATH="$PWD/node_modules" npx playwright test --config=/tmp/mealplan-playwright.config.ts
+```
+
+Outcome: **PASS** — 1 test passed in 1.9s. Verified System resolution, Light/Dark selection, native radio checked state, persistence through reload, and return to System.
+
+Intermediate raw browser failures during correction:
+
+```text
+Expected: "true"
+Received: ""
+```
+
+This was the stale `aria-checked` assertion from the removed custom radio implementation. After changing to native `toBeChecked`, the hidden input click timed out because the html overlay intercepted pointer events; the test was corrected to click the visible associated label text. A subsequent reload assertion exposed hydration-state mismatch, fixed by hydration-safe System initialization plus queued stored-mode synchronization.
+
+### Quality gates
+
+- `npm run lint`: **PASS**.
+- `npm run build`: **PASS** — Next.js compile, TypeScript, static generation all passed.
+- `npx tsc --noEmit`: **PASS**.
+- `git diff --check`: **PASS**.
+- `npm test -- --run`: **FAIL**, 23 passed / 7 failed. Raw unrelated environment error:
+
+```text
+error: password authentication failed for user "mealplan"
+```
+
+The failures are the pre-existing grocery persistence tests blocked by local PostgreSQL credentials; no database/test setup was changed.
+
+### Fix-round concerns
+
+- Vitest continues to emit its existing Vite config ESM warning.
+- The temporary Playwright spec/config and generated artifacts remain outside the repository.

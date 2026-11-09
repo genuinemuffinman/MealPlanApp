@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STORAGE_KEY, parseStoredTheme, resolveTheme, themeAttribute } from "@/lib/theme";
+import { STORAGE_KEY, parseStoredTheme, resolveTheme, subscribeToThemeMedia } from "@/lib/theme";
 
 describe("theme resolution", () => {
   it("resolves System from the supplied media-query result", () => {
@@ -19,10 +19,24 @@ describe("theme resolution", () => {
     expect(STORAGE_KEY).toBe("mealplan-theme-mode");
   });
 
-  it("returns the document data-theme value", () => {
-    expect(themeAttribute("system", true)).toBe("dark");
-    expect(themeAttribute("system", false)).toBe("light");
-    expect(themeAttribute("light", true)).toBe("light");
-    expect(themeAttribute("dark", false)).toBe("dark");
+  it("subscribes to media changes only for System and cleans up", () => {
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+    const media = {
+      addEventListener: (_: "change", listener: (event: MediaQueryListEvent) => void) => listeners.add(listener),
+      removeEventListener: (_: "change", listener: (event: MediaQueryListEvent) => void) => listeners.delete(listener),
+    } as unknown as MediaQueryList;
+    const onChange = () => undefined;
+
+    expect(subscribeToThemeMedia("light", media, onChange)).toBeUndefined();
+    expect(listeners.size).toBe(0);
+
+    const cleanup = subscribeToThemeMedia("system", media, onChange);
+    expect(listeners.size).toBe(1);
+    cleanup?.();
+    expect(listeners.size).toBe(0);
+
+    const secondCleanup = subscribeToThemeMedia("dark", media, onChange);
+    expect(secondCleanup).toBeUndefined();
+    expect(listeners.size).toBe(0);
   });
 });

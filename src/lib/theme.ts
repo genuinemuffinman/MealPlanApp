@@ -13,6 +13,12 @@ export function parseStoredTheme(value: string | null): ThemeMode {
   return value === "light" || value === "dark" || value === "system" ? value : "system";
 }
 
-export function themeAttribute(mode: ThemeMode, prefersDark: boolean): ResolvedTheme {
-  return resolveTheme(mode, prefersDark);
+export function subscribeToThemeMedia(
+  mode: ThemeMode,
+  media: MediaQueryList,
+  onChange: (event: MediaQueryListEvent) => void,
+): (() => void) | undefined {
+  if (mode !== "system") return undefined;
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
 }
