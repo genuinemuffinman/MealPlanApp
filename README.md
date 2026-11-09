@@ -13,6 +13,9 @@ The current alpha supports:
 - Recording decimal quantities, units, and optional expiry dates
 - Assigning saved recipes across exactly ten consecutive meal-plan days
 - Generating an offline grocery list grouped by store, with recipe ingredient constraints and household store defaults
+- Adding manual grocery items with a name, quantity, unit, store, and note
+- Marking generated and manual grocery items as purchased, then explicitly regenerating to reconcile purchased state
+- Choosing System, Light, or Dark display mode, with the selection retained across reloads
 - PostgreSQL persistence
 - Docker Compose deployment for an Ubuntu Server VM
 
@@ -88,7 +91,17 @@ The tests cover the core validation rules and ten-day date generation. The Docke
 - `/api/grocery-list` — generated grocery items from planned recipes and pantry stock (`livePrices: false`)
 - `/api/store-preferences` — household store-default preferences
 
-The grocery list is intentionally offline in this alpha: it does not fetch live prices, inventory, or retailer data. Per-item store overrides in the interface are presentation-only and do not modify recipe or database data.
+The grocery list is intentionally offline in this alpha: it does not fetch live prices, inventory, or retailer data. Generated-item store overrides in the interface are presentation-only; manual item store values are persisted with the manual item.
+
+### Grocery items
+
+The grocery list combines generated recipe ingredients with manually entered items. To add an item, enter its name and optional quantity, unit, store, and note, then submit the form. Manual items persist across reloads and remain visible after their purchased checkbox is selected. Generated and manual items use the same purchased workflow: check the item, then click **Regenerate** to reconcile the list. Regeneration removes purchased manual rows and stale purchased state, while unchecked manual items remain; generated rows are recomputed and their purchased state is cleared. If the meal plan changes, regenerate again to recompute generated items from the new plan.
+
+This alpha still has no live price or retailer integration. Future price-check adapters can consume each manual item's name, quantity, unit, store, and note; the current application does not fetch or display live prices, inventory, or retailer data.
+
+### Display mode
+
+Use the theme control to select **System**, **Light**, or **Dark**. System follows the operating-system preference; Light and Dark force the corresponding palette. The selected mode is stored in the browser and is restored after reload. Theme selection is local UI state and does not require a database connection.
 
 ## Backup
 
@@ -115,8 +128,7 @@ docs/ALPHA_TESTING.md             Manual acceptance checklist
 ## Planned next steps
 
 1. Add edit and delete flows for recipes and pantry items.
-2. Add a dark mode theme with a user-selectable light/dark preference.
+2. Add live grocery price checks (not yet implemented).
 3. Add strict API schemas and controlled database migrations.
 4. Add Google authentication and household authorization.
-5. Add live grocery price checks (not yet implemented).
-6. Add an Expo/React Native mobile client using the same backend and domain rules.
+5. Add an Expo/React Native mobile client using the same backend and domain rules.
