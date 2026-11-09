@@ -21,6 +21,15 @@ import { PATCH as regenerate } from "@/app/api/grocery-list/regenerate/route";
 
 const jsonRequest = (value: unknown) => new Request("http://localhost/api", { method: "POST", body: JSON.stringify(value), headers: { "content-type": "application/json" } });
 const patchRequest = (value: unknown) => new Request("http://localhost/api", { method: "PATCH", body: JSON.stringify(value), headers: { "content-type": "application/json" } });
+const rawPatchRequest = (body: string) => new Request("http://localhost/api", { method: "PATCH", body, headers: { "content-type": "application/json" } });
+
+async function addGeneratedItem(name = "Milk") {
+  await query("INSERT INTO recipes (id, name, servings) VALUES ($1, $2, 1)", ["recipe-1", "Recipe"]);
+  await query("INSERT INTO ingredients (id, recipe_id, name, quantity, unit) VALUES ($1, 'recipe-1', $2, 1, 'carton')", ["ingredient-1", name]);
+  await query("INSERT INTO meal_plan_entries (id, plan_date, recipe_id) VALUES ('entry-1', CURRENT_DATE, 'recipe-1')");
+  const list = await getList();
+  return (await list.json()).items.find((item: { source: string }) => item.source === "generated") as { key: string };
+}
 
 describe("grocery persistence API", () => {
   beforeEach(async () => {
@@ -41,9 +50,33 @@ describe("grocery persistence API", () => {
     const manualPatch = await updateItem(patchRequest({ purchased: true }), { params: Promise.resolve({ id: manual.id }) });
     expect((await manualPatch.json()).purchased).toBe(true);
 
-    const generatedPatch = await updateItem(patchRequest({ source: "generated", purchased: true }), { params: Promise.resolve({ id: "milk|carton|generic|||UNASSIGNED" }) });
+    const generated = await addGeneratedItem();
+    const generatedPatch = await updateItem(patchRequest({ source: "generated", purchased: true }), { params: Promise.resolve({ id: generated.key }) });
     expect(generatedPatch.status).toBe(200);
     expect((await generatedPatch.json()).purchased).toBe(true);
+  });
+
+  it("returns a structured 400 for malformed PATCH JSON", async () => {
+    const response = await updateItem(rawPatchRequest("{"), { params: Promise.resolve({ id: "missing" }) });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Invalid JSON body." });
+  });
+
+  it("rejects unknown generated keys and unmarked generated updates", async () => {
+    const unknown = await updateItem(patchRequest({ source: "generated", purchased: true }), { params: Promise.resolve({ id: "unknown-generated-key" }) });
+    expect(unknown.status).toBe(404);
+    const unmarked = await updateItem(patchRequest({ purchased: true }), { params: Promise.resolve({ id: "another-unknown-key" }) });
+    expect(unmarked.status).toBe(404);
+    expect((await query("SELECT item_key FROM grocery_item_states")).rowCount).toBe(0);
+  });
+
+  it("clears a manual store when PATCH explicitly supplies null", async () => {
+    const created = await createItem(jsonRequest({ name: "Milk", quantity: 1, store: "ALDI" }));
+    const item = await created.json();
+    const response = await updateItem(patchRequest({ store: null }), { params: Promise.resolve({ id: item.id }) });
+    expect(response.status).toBe(200);
+    expect((await response.json()).store).toBe("UNASSIGNED");
+    expect((await getList().then(result => result.json())).items[0].store).toBe("UNASSIGNED");
   });
 
   it("regeneration preserves unchecked manual items and removes checked rows and stale state", async () => {
@@ -57,5 +90,14 @@ describe("grocery persistence API", () => {
     expect(items.some((item: { id?: string }) => item.id === unchecked.id)).toBe(true);
     expect(items.some((item: { id?: string }) => item.id === checked.id)).toBe(false);
     expect((await query("SELECT item_key FROM grocery_item_states WHERE item_key='stale-key'")).rowCount).toBe(0);
+  });
+
+  it("removes generated state for keys absent from the fresh calculation", async () => {
+    const generated = await addGeneratedItem("Apples");
+    await query("INSERT INTO grocery_item_states (item_key, purchased) VALUES ($1, false)", [generated.key]);
+    await query("DELETE FROM meal_plan_entries");
+    const response = await regenerate();
+    expect(response.status).toBe(200);
+    expect((await query("SELECT item_key FROM grocery_item_states WHERE item_key=$1", [generated.key])).rowCount).toBe(0);
   });
 });

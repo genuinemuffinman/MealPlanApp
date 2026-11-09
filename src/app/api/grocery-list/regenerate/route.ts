@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { withTransaction } from "@/lib/db";
-import { getGroceryListResponse } from "@/app/api/grocery-list/route";
+import { getGroceryListResponse, type QueryExecutor } from "@/app/api/grocery-list/route";
 
 export const dynamic = "force-dynamic";
 
 export async function PATCH() {
-  const before = await getGroceryListResponse();
-  const generatedKeys = before.items.filter(item => item.source === "generated").map(item => item.key);
   await withTransaction(async client => {
+    const runQuery = ((text: string, values?: unknown[]) => client.query(text, values)) as QueryExecutor;
+    const before = await getGroceryListResponse(runQuery);
+    const generatedKeys = before.items.filter(item => item.source === "generated").map(item => item.key);
     await client.query("DELETE FROM grocery_list_items WHERE household_id='default' AND purchased=TRUE");
     await client.query("DELETE FROM grocery_item_states WHERE household_id='default' AND purchased=TRUE");
     if (generatedKeys.length) await client.query("DELETE FROM grocery_item_states WHERE household_id='default' AND NOT (item_key = ANY($1::text[]))", [generatedKeys]);
