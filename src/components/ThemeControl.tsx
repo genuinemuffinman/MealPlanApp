@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { parseStoredTheme, resolveTheme, subscribeToThemeMedia, STORAGE_KEY, type ThemeMode } from "@/lib/theme";
+import { readStoredTheme, resolveTheme, subscribeToThemeMedia, writeStoredTheme, type ThemeMode } from "@/lib/theme";
 
 const modes: ThemeMode[] = ["system", "light", "dark"];
 const labels: Record<ThemeMode, string> = { system: "System", light: "Light", dark: "Dark" };
@@ -11,7 +11,7 @@ export default function ThemeControl({ onChange }: { onChange?: (mode: ThemeMode
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const stored = parseStoredTheme(window.localStorage.getItem(STORAGE_KEY));
+    const stored = readStoredTheme(window.localStorage);
     queueMicrotask(() => setMode(stored));
     document.documentElement.setAttribute("data-theme", resolveTheme(stored, media.matches));
     const handleMediaChange = () => {
@@ -21,7 +21,7 @@ export default function ThemeControl({ onChange }: { onChange?: (mode: ThemeMode
   }, [mode]);
 
   function changeMode(nextMode: ThemeMode) {
-    window.localStorage.setItem(STORAGE_KEY, nextMode);
+    writeStoredTheme(window.localStorage, nextMode);
     const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     setMode(nextMode);
     onChange?.(nextMode);

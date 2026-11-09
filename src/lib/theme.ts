@@ -13,6 +13,22 @@ export function parseStoredTheme(value: string | null): ThemeMode {
   return value === "light" || value === "dark" || value === "system" ? value : "system";
 }
 
+export function readStoredTheme(storage: Pick<Storage, "getItem">): ThemeMode {
+  try {
+    return parseStoredTheme(storage.getItem(STORAGE_KEY));
+  } catch {
+    return "system";
+  }
+}
+
+export function writeStoredTheme(storage: Pick<Storage, "setItem">, mode: ThemeMode): void {
+  try {
+    storage.setItem(STORAGE_KEY, mode);
+  } catch {
+    // Storage can be unavailable or full; the in-memory React state still applies.
+  }
+}
+
 export function subscribeToThemeMedia(
   mode: ThemeMode,
   media: MediaQueryList,

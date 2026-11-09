@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { STORAGE_KEY, parseStoredTheme, resolveTheme, subscribeToThemeMedia } from "@/lib/theme";
+import {
+  STORAGE_KEY,
+  parseStoredTheme,
+  readStoredTheme,
+  resolveTheme,
+  subscribeToThemeMedia,
+  writeStoredTheme,
+} from "@/lib/theme";
 
 describe("theme resolution", () => {
   it("resolves System from the supplied media-query result", () => {
@@ -17,6 +24,18 @@ describe("theme resolution", () => {
     expect(parseStoredTheme("solarized")).toBe("system");
     expect(parseStoredTheme("dark")).toBe("dark");
     expect(STORAGE_KEY).toBe("mealplan-theme-mode");
+  });
+
+  it("falls back to System when storage reads throw", () => {
+    const storage = { getItem: () => { throw new Error("storage blocked"); } } as unknown as Storage;
+
+    expect(readStoredTheme(storage)).toBe("system");
+  });
+
+  it("keeps the current-session theme when storage writes throw", () => {
+    const storage = { setItem: () => { throw new Error("quota exceeded"); } } as unknown as Storage;
+
+    expect(() => writeStoredTheme(storage, "dark")).not.toThrow();
   });
 
   it("subscribes to media changes only for System and cleans up", () => {
