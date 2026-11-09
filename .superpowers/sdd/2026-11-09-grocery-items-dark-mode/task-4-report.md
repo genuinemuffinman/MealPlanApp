@@ -142,4 +142,73 @@ No Gemini completion is claimed.
 
 ## Known limitation / follow-up
 
-The Task 4 brief requested checked generated rows to disappear after regeneration. The current code instead keeps generated rows in the recomputed list and clears their purchased state. Correcting that behavior would require application-source changes outside Task 4's documentation-only file scope and should be handled as a focused follow-up with regression tests.
+The earlier Task 4 report recorded that the brief requested checked generated rows to disappear after regeneration, while the then-current code kept generated rows visible and cleared only their purchased state. The focused corrective source/test changes below resolve that follow-up.
+
+## Task 4 regeneration fix follow-up
+
+The focused corrective source/test changes were verified in this worktree. The production-like browser server was rebuilt and restarted after the source changes so it loaded the current implementation.
+
+### Quality gates
+
+Commands and exact outcomes:
+
+```bash
+DATABASE_URL='postgresql://isaac@/mealplan?host=/var/run/postgresql' npm test -- --run tests/grocery-items.test.ts
+```
+
+Outcome: **PASS** — `1 passed (1)`, `10 passed (10)`. Existing Vite warning was emitted about ESM syntax in `vitest.config.ts` loaded as CommonJS; exit code 0.
+
+```bash
+DATABASE_URL='postgresql://isaac@/mealplan?host=/var/run/postgresql' npm test -- --run
+```
+
+Outcome: **PASS** — `3 passed (3)`, `31 passed (31)`. Same existing Vite warning; exit code 0.
+
+```bash
+npm run lint
+```
+
+Outcome: **PASS** — exit code 0.
+
+```bash
+npm run build
+```
+
+Outcome: **PASS** — Next.js 16.4.5 compiled successfully, TypeScript completed, static pages generated, and all API routes were included; exit code 0.
+
+```bash
+git diff --check
+```
+
+Outcome: **PASS** — no output, exit code 0.
+
+### Corrective production-like browser flow
+
+Server and layered checks:
+
+```bash
+DATABASE_URL='postgresql://isaac@/mealplan?host=/var/run/postgresql' npm start -- --hostname 127.0.0.1 --port 3100
+curl --max-time 5 -fsS http://127.0.0.1:3100/api/health
+```
+
+Outcome: **PASS** — server process cwd was this worktree, and health returned `{"status":"ok"}`.
+
+Temporary external Playwright test/config:
+
+```bash
+cp /tmp/task4-focused.spec.ts /tmp/mealplan-task4-focused-tests/task4.spec.ts
+NODE_PATH="$PWD/node_modules" npx playwright test --config=/tmp/mealplan-task4-focused.config.ts
+```
+
+Outcome: **PASS** — `1 passed (2.0s)`. The DOM-inspected accessible labels were exactly `Purchased browser milk <timestamp>` and `Purchased browser eggs <timestamp>`. The flow verified that the checked generated browser-milk item remained visible and checked before regeneration, disappeared immediately after regeneration, stayed absent after reload, and that the different generated browser-eggs key remained visible.
+
+The first attempt against the already-running pre-fix production server failed because that process had not loaded the newly built source. Raw Playwright error:
+
+```text
+Error: expect(locator).toHaveCount(expected) failed
+Locator:  getByText('browser milk 1794211241511', { exact: true })
+Expected: 0
+Received: 1
+```
+
+After `npm run build` and restarting port 3100 from this worktree, the focused flow passed as recorded above. Temporary Task 4 browser data was removed with peer-authenticated PostgreSQL; cleanup deleted the generated test recipe and meal-plan row. No test data remains.

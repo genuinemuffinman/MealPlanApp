@@ -14,7 +14,7 @@ describe("manual grocery items", () => {
   });
 });
 
-import { GET as getList } from "@/app/api/grocery-list/route";
+import { GET as getList, getGroceryListResponse } from "@/app/api/grocery-list/route";
 import { POST as createItem } from "@/app/api/grocery-items/route";
 import { PATCH as updateItem } from "@/app/api/grocery-items/[id]/route";
 import { PATCH as regenerate } from "@/app/api/grocery-list/regenerate/route";
@@ -92,9 +92,32 @@ describe("grocery persistence API", () => {
     expect((await query("SELECT item_key FROM grocery_item_states WHERE item_key='stale-key'")).rowCount).toBe(0);
   });
 
-  it("removes generated state for keys absent from the fresh calculation", async () => {
+  it("hides a purchased generated item after regeneration while retaining a different generated item", async () => {
+    const generated = await addGeneratedItem("Milk");
+    await query("INSERT INTO ingredients (id, recipe_id, name, quantity, unit) VALUES ($1, 'recipe-1', $2, 1, 'dozen')", ["ingredient-2", "Eggs"]);
+    const before = await getGroceryListResponse();
+    const generatedItems = before.items.filter((item: { source: string }) => item.source === "generated") as Array<{ key: string; name: string; purchased: boolean }>;
+    const eggs = generatedItems.find(item => item.name === "eggs");
+    expect(eggs).toBeDefined();
+    const purchased = await updateItem(patchRequest({ source: "generated", purchased: true }), { params: Promise.resolve({ id: generated.key }) });
+    expect(purchased.status).toBe(200);
+    const checkedBeforeRegen = (await getGroceryListResponse()).items.find(item => "key" in item && item.key === generated.key);
+    expect(checkedBeforeRegen).toMatchObject({ key: generated.key, purchased: true });
+
+    const response = await regenerate();
+    expect(response.status).toBe(200);
+    const items = (await response.json()).items as Array<{ key?: string; name?: string; source: string }>;
+    expect(items.some(item => item.key === generated.key)).toBe(false);
+    expect(items.some(item => item.key === eggs?.key)).toBe(true);
+    expect((await query("SELECT purchased, cleared FROM grocery_item_states WHERE item_key=$1", [generated.key])).rows[0]).toEqual({ purchased: true, cleared: true });
+    const afterReload = (await getGroceryListResponse()).items;
+    expect(afterReload.some(item => "key" in item && item.key === generated.key)).toBe(false);
+    expect(afterReload.some(item => "key" in item && item.key === eggs?.key)).toBe(true);
+  });
+
+  it("removes a cleared generated state when its key is absent from the fresh calculation", async () => {
     const generated = await addGeneratedItem("Apples");
-    await query("INSERT INTO grocery_item_states (item_key, purchased) VALUES ($1, false)", [generated.key]);
+    await query("INSERT INTO grocery_item_states (item_key, purchased, cleared) VALUES ($1, true, true)", [generated.key]);
     await query("DELETE FROM meal_plan_entries");
     const response = await regenerate();
     expect(response.status).toBe(200);

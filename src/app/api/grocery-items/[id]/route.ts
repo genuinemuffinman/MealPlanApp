@@ -22,7 +22,7 @@ export async function PATCH(request: Request, { params }: Params) {
       const current = await getGroceryListResponse();
       const generated = current.items.find(item => item.source === "generated" && item.key === id);
       if (!generated) return NextResponse.json({ error: "Generated grocery item not found." }, { status: 404 });
-      await query("INSERT INTO grocery_item_states (household_id, item_key, purchased, updated_at) VALUES ('default',$1,$2,NOW()) ON CONFLICT (household_id,item_key) DO UPDATE SET purchased=EXCLUDED.purchased, updated_at=NOW()", [id, value.purchased]);
+      await query("INSERT INTO grocery_item_states (household_id, item_key, purchased, cleared, updated_at) VALUES ('default',$1,$2,FALSE,NOW()) ON CONFLICT (household_id,item_key) DO UPDATE SET purchased=EXCLUDED.purchased, cleared=FALSE, updated_at=NOW()", [id, value.purchased]);
       return NextResponse.json({ id, key: id, source: "generated", purchased: value.purchased });
     }
     const current = await query<{ name: string; quantity: number | string; unit: string; store: string | null; note: string; purchased: boolean }>("SELECT name, quantity, unit, store, note, purchased FROM grocery_list_items WHERE id=$1 AND household_id='default'", [id]);

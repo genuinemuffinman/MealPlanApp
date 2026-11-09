@@ -64,9 +64,11 @@ async function ensureSchema() {
           household_id TEXT NOT NULL DEFAULT 'default',
           item_key TEXT NOT NULL,
           purchased BOOLEAN NOT NULL DEFAULT FALSE,
+          cleared BOOLEAN NOT NULL DEFAULT FALSE,
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           PRIMARY KEY (household_id, item_key)
         );
+        ALTER TABLE grocery_item_states ADD COLUMN IF NOT EXISTS cleared BOOLEAN NOT NULL DEFAULT FALSE;
       `);
     })().catch((error) => { schemaReady = undefined; throw error; });
   }
