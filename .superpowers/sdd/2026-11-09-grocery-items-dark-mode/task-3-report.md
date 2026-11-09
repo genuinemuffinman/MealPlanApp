@@ -1,0 +1,89 @@
+# Task 3 report: system-aware dark mode
+
+## Scope
+
+Implemented Task 3 without changing the existing grocery UI behavior:
+
+- Added `ThemeMode` (`system | light | dark`), `mealplan-theme-mode`, parsing, resolution, and `data-theme` helpers.
+- Added an early inline theme script to set the initial `data-theme` before hydration.
+- Added an accessible three-option radio-group control in the header.
+- Persisted selections in `localStorage`; system mode follows `matchMedia` changes.
+- Added light/dark design tokens and dark-state styling for cards, text, controls, tabs, notices, statuses, and focus outlines.
+- Added focused unit coverage and a temporary external Playwright smoke test.
+
+## TDD evidence
+
+### RED
+
+Command:
+
+```bash
+npm test -- --run tests/theme.test.ts
+```
+
+Outcome: **FAIL (expected)**. Vitest could not import the missing implementation:
+
+```text
+Error: Cannot find package '@/lib/theme' imported from .../tests/theme.test.ts
+Test Files  1 failed
+Tests  no tests
+```
+
+The failure was caused by the missing theme resolver module, not by a test typo.
+
+### GREEN
+
+Command:
+
+```bash
+npm test -- --run tests/theme.test.ts
+```
+
+Outcome: **PASS** — 1 test file, 4 tests passed. Vitest emitted its existing Vite config loader warning about ESM syntax in `vitest.config.ts`; it did not affect the result.
+
+## Browser verification
+
+Temporary source spec: `/tmp/mealplan-theme.spec.ts` (not committed). Because the repository depends on `playwright` rather than the separately named `@playwright/test` package, the temporary config uses `playwright/test`, `NODE_PATH` points at the worktree's dependencies, and the spec is copied only to `/tmp/mealplan-playwright-tests/` for execution.
+
+The app was served from the target worktree with:
+
+```bash
+npm run dev -- --hostname 127.0.0.1 --port 4317
+```
+
+The final focused browser command was:
+
+```bash
+cp /tmp/mealplan-theme.spec.ts /tmp/mealplan-playwright-tests/theme.spec.ts
+NODE_PATH="$PWD/node_modules" npx playwright test --config=/tmp/mealplan-playwright.config.ts
+```
+
+Outcome: **PASS** — 1 test passed. Verified system resolution, Light and Dark selection, localStorage persistence through reload, accessible radio semantics, and returning to System.
+
+A first smoke attempt failed because the test cleared localStorage on every reload; the test was corrected to clear only in a fresh browser context. A second attempt failed because `about:blank` disallows localStorage; that setup was removed. The final run passed.
+
+## Quality gates
+
+- `npm test -- --run tests/theme.test.ts`: **PASS**, 4/4.
+- `npm test -- --run`: **FAIL**, 23 passed / 7 failed. The seven pre-existing grocery persistence tests fail at PostgreSQL initialization with the raw error:
+
+```text
+error: password authentication failed for user "mealplan"
+```
+
+No unrelated database or test changes were made.
+- `npm run lint`: **PASS**.
+- `npm run build`: **PASS**. Next.js compiled, TypeScript completed, and static page generation completed.
+- `npx tsc --noEmit`: **PASS**.
+- `git diff --check`: **PASS**.
+
+## Concerns
+
+- The full suite remains blocked by the local PostgreSQL credential/configuration failure above; this is outside the Task 3 theme slice.
+- The temporary browser test/config and generated browser artifacts are outside the repository and were not committed.
+- The existing Vitest Vite config warning remains; lint and build are clean.
+
+## Commits
+
+- `6e94b3c feat: add system-aware dark mode`
+- Report-only commit follows to include this report at the required path.
