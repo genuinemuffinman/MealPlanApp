@@ -115,7 +115,8 @@ docs/ALPHA_TESTING.md             Manual acceptance checklist
 ## Planned next steps
 
 1. Add edit and delete flows for recipes and pantry items.
-2. Add strict API schemas and controlled database migrations.
-3. Add Google authentication and household authorization.
-4. Add live grocery price checks (not yet implemented).
-5. Add an Expo/React Native mobile client using the same backend and domain rules.
+2. Add a dark mode theme with a user-selectable light/dark preference.
+3. Add strict API schemas and controlled database migrations.
+4. Add Google authentication and household authorization.
+5. Add live grocery price checks (not yet implemented).
+6. Add an Expo/React Native mobile client using the same backend and domain rules.
