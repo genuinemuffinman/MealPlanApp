@@ -48,6 +48,25 @@ async function ensureSchema() {
           recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL,
           UNIQUE(household_id, plan_date)
         );
+        CREATE TABLE IF NOT EXISTS grocery_list_items (
+          id TEXT PRIMARY KEY,
+          household_id TEXT NOT NULL DEFAULT 'default',
+          name TEXT NOT NULL,
+          quantity NUMERIC NOT NULL DEFAULT 1,
+          unit TEXT NOT NULL DEFAULT '',
+          store TEXT,
+          note TEXT NOT NULL DEFAULT '',
+          purchased BOOLEAN NOT NULL DEFAULT FALSE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS grocery_item_states (
+          household_id TEXT NOT NULL DEFAULT 'default',
+          item_key TEXT NOT NULL,
+          purchased BOOLEAN NOT NULL DEFAULT FALSE,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (household_id, item_key)
+        );
       `);
     })().catch((error) => { schemaReady = undefined; throw error; });
   }
