@@ -11,19 +11,19 @@ export default function ThemeControl({ onChange }: { onChange?: (mode: ThemeMode
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const stored = readStoredTheme(window.localStorage);
+    const stored = readStoredTheme(() => window.localStorage);
     queueMicrotask(() => setMode(stored));
     document.documentElement.setAttribute("data-theme", resolveTheme(stored, media.matches));
     const handleMediaChange = () => {
       document.documentElement.setAttribute("data-theme", resolveTheme("system", media.matches));
     };
     return subscribeToThemeMedia(stored, media, handleMediaChange);
-  }, [mode]);
+  }, []);
 
   function changeMode(nextMode: ThemeMode) {
-    writeStoredTheme(window.localStorage, nextMode);
+    const appliedMode = writeStoredTheme(() => window.localStorage, nextMode);
     const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    setMode(nextMode);
+    setMode(appliedMode);
     onChange?.(nextMode);
     document.documentElement.setAttribute("data-theme", resolveTheme(nextMode, prefersDark));
   }

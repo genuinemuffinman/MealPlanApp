@@ -7,23 +7,24 @@ Fixed only final-review I-1: `ThemeControl` now tolerates localStorage read/writ
 ## TDD evidence
 
 - RED command: `npm test -- --run tests/theme.test.ts`
-- RED outcome: failed as expected, 2 new tests failed because `readStoredTheme` and `writeStoredTheme` were not implemented. Raw failures included `TypeError: readStoredTheme is not a function` and `TypeError: ...writeStoredTheme) is not a function`.
+- RED outcome: failed as expected after adding the regression assertions. Raw failure: `AssertionError: expected undefined to be 'dark'` at `tests/theme.test.ts:38:53`, proving the write-failure helper did not return the requested current-session mode. The focused run reported 1 failed and 6 passed.
 - GREEN command: `npm test -- --run tests/theme.test.ts`
-- GREEN outcome: passed, 1 file and 6 tests.
+- GREEN outcome: passed, 1 file and 7 tests.
 
 ## Implementation
 
-- Added `readStoredTheme` and `writeStoredTheme` in `src/lib/theme.ts`, each guarded by `try/catch`.
-- Updated `src/components/ThemeControl.tsx` to use the guarded helpers. A failed write no longer prevents `setMode`, `onChange`, or DOM theme application.
-- Added throwing-storage regression tests in `tests/theme.test.ts` for blocked reads and quota/security-style write failures.
+- Refactored `readStoredTheme` and `writeStoredTheme` in `src/lib/theme.ts` to accept lazy storage accessors, so evaluating `window.localStorage` is inside the helper `try/catch` boundary.
+- `writeStoredTheme` now returns the requested `ThemeMode` even when storage acquisition or `setItem` throws, providing the current-session fallback used by the caller.
+- Updated `ThemeControl` to use the guarded accessors and changed the storage synchronization effect to run only on mount. A failed write therefore cannot trigger a storage reread that resets the in-memory selection to `system`.
+- Added regression coverage in `tests/theme.test.ts` for throwing storage acquisition, throwing writes, and preservation of the requested mode through the public helper used by `ThemeControl`.
 
 ## Verification
 
-- `DATABASE_URL='postgresql://isaac@/mealplan?host=/var/run/postgresql' npm test -- --run`: PASS, 3 files and 33 tests.
+- `DATABASE_URL='postgresql://isaac@/mealplan?host=/var/run/postgresql' npm test -- --run`: PASS, 3 files and 34 tests.
 - `npm run lint`: PASS.
 - `npm run build`: PASS; Next.js compilation, TypeScript, static generation, and route emission succeeded.
 - `git diff --check`: PASS.
-- Focused browser smoke: NOT RUN. No committed or discoverable focused Playwright spec/harness was available in this worktree; existing final-review browser evidence was not rerun.
+- Focused browser smoke: NOT RUN. No committed or discoverable focused Playwright spec/harness was available in this worktree; the helper-level regression is the minimum permitted coverage for the existing test setup.
 
 ## Known non-blocking output
 

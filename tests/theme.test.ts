@@ -29,13 +29,17 @@ describe("theme resolution", () => {
   it("falls back to System when storage reads throw", () => {
     const storage = { getItem: () => { throw new Error("storage blocked"); } } as unknown as Storage;
 
-    expect(readStoredTheme(storage)).toBe("system");
+    expect(readStoredTheme(() => storage)).toBe("system");
   });
 
   it("keeps the current-session theme when storage writes throw", () => {
     const storage = { setItem: () => { throw new Error("quota exceeded"); } } as unknown as Storage;
 
-    expect(() => writeStoredTheme(storage, "dark")).not.toThrow();
+    expect(writeStoredTheme(() => storage, "dark")).toBe("dark");
+  });
+
+  it("falls back to System when acquiring storage throws", () => {
+    expect(readStoredTheme(() => { throw new Error("storage unavailable"); })).toBe("system");
   });
 
   it("subscribes to media changes only for System and cleans up", () => {
