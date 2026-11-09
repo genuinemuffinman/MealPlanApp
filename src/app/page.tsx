@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import ThemeControl from "@/components/ThemeControl";
 
 type StoreCode = "KROGER" | "ALDI" | "WALMART" | "COSTCO" | "SAMS_CLUB";
 type StoreAssignment = StoreCode | "UNASSIGNED";
@@ -41,7 +42,7 @@ export default function Home() {
 
   const selectTab = (next: typeof tab) => setTab(next);
   return <main className="shell">
-    <header className="hero"><div><p className="eyebrow">MEALPLAN / ALPHA</p><h1>Make the week easier.</h1><p className="subtitle">A private household workspace for recipes, pantry inventory, and a focused 10-day plan.</p></div><div className="status"><span className="dot" /> No-login homelab alpha</div></header>
+    <header className="hero"><div><p className="eyebrow">MEALPLAN / ALPHA</p><h1>Make the week easier.</h1><p className="subtitle">A private household workspace for recipes, pantry inventory, and a focused 10-day plan.</p></div><div className="hero-actions"><ThemeControl /><div className="status"><span className="dot" /> No-login homelab alpha</div></div></header>
     {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
     <nav className="tabs" role="tablist" aria-label="Main sections">{([["recipes", "Recipes"], ["pantry", "Pantry"], ["plan", "10-day plan"], ["grocery", "Grocery List"]] as const).map(([key, label]) => <button role="tab" aria-selected={tab === key} className={tab === key ? "active" : ""} onClick={() => selectTab(key)} key={key}>{label}<span>{key === "recipes" ? recipes.length : key === "pantry" ? pantry.length : key === "grocery" ? grocery.length : 10}</span></button>)}</nav>
     {tab === "recipes" && <Recipes recipes={recipes} onCreate={(body) => create("/api/recipes", body)} />}
