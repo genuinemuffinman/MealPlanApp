@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { validateStorePreferences } from "@/lib/domain";
 
+export const dynamic = "force-dynamic";
+
 const HOUSEHOLD_ID = "default";
 
 export async function GET() {

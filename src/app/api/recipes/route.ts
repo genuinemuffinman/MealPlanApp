@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { newId, query, withTransaction } from "@/lib/db";
 import { normalizeRecipeIngredient, validateRecipe } from "@/lib/domain";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const result = await query(`SELECT r.*, COALESCE(json_agg(json_build_object('id', i.id, 'name', i.name, 'quantity', i.quantity, 'unit', i.unit, 'allowGeneric', i.allow_generic, 'requiredBrand', i.required_brand, 'defaultStore', i.default_store) ORDER BY i.id) FILTER (WHERE i.id IS NOT NULL), '[]') AS ingredients FROM recipes r LEFT JOIN ingredients i ON i.recipe_id = r.id WHERE r.household_id = 'default' GROUP BY r.id ORDER BY r.created_at DESC`);
   return NextResponse.json(result.rows);

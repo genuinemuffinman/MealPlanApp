@@ -10,6 +10,8 @@ import {
   validateStorePreferences,
 } from "@/lib/domain";
 
+export const dynamic = "force-dynamic";
+
 export type GroceryListRow = {
   plan_date: string | Date;
   recipe_id: string | null;

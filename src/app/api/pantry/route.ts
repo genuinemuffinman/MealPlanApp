@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { newId, query } from "@/lib/db";
 import { validatePantry } from "@/lib/domain";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() { const result = await query("SELECT * FROM pantry_items WHERE household_id = 'default' ORDER BY name"); return NextResponse.json(result.rows); }
 export async function POST(request: Request) {
   const input = await request.json(); const errors = validatePantry(input);
