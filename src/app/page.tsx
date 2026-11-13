@@ -28,16 +28,23 @@ export default function Home() {
     const [r, p, m] = await Promise.all([fetch("/api/recipes"), fetch("/api/pantry"), fetch("/api/meal-plan")]);
     if (r.ok) setRecipes(await r.json()); if (p.ok) setPantry(await p.json()); if (m.ok) setPlan(await m.json());
   }
-  async function loadGrocery() {
-    const [listResponse, defaultsResponse] = await Promise.all([fetch("/api/grocery-list"), fetch("/api/store-preferences")]);
-    if (!listResponse.ok) throw new Error("Could not load the grocery list.");
-    const list = await listResponse.json(); setGrocery(list.items ?? []); setStores(list.stores ?? [...STORES, "UNASSIGNED"]);
-    if (defaultsResponse.ok) setStoreDefaults(await defaultsResponse.json());
+  async function loadGroceryList() {
+    const response = await fetch("/api/grocery-list");
+    if (!response.ok) throw new Error("Could not load the grocery list.");
+    const list = await response.json(); setGrocery(list.items ?? []); setStores(list.stores ?? [...STORES, "UNASSIGNED"]);
+  }
+  async function loadStoreDefaults() {
+    const response = await fetch("/api/store-preferences");
+    if (!response.ok) throw new Error("Could not load store defaults.");
+    setStoreDefaults(await response.json());
+  }
+  async function loadGroceryData() {
+    await Promise.all([loadGroceryList(), loadStoreDefaults()]);
   }
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load().catch(() => setNotice("The database is not reachable yet. Start PostgreSQL and reload.")); }, []);
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { if (tab === "grocery" || tab === "settings") loadGrocery().catch(error => setNotice(error instanceof Error ? error.message : "Could not load grocery list.")); }, [tab]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
+  useEffect(() => { if (tab === "grocery") loadGroceryData().catch(error => setNotice(error instanceof Error ? error.message : "Could not load grocery list.")); else if (tab === "settings") loadStoreDefaults().catch(error => setNotice(error instanceof Error ? error.message : "Could not load store defaults.")); }, [tab]);
   async function create(path: string, body: unknown, method = "POST") { const response = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Could not save."); await load(); setNotice("Saved."); }
 
   const selectTab = (next: typeof tab) => setTab(next);
@@ -48,7 +55,7 @@ export default function Home() {
     {tab === "recipes" && <Recipes recipes={recipes} onSave={async (body, id) => create(id ? `/api/recipes/${id}` : "/api/recipes", body, id ? "PATCH" : "POST")} />}
     {tab === "pantry" && <Pantry items={pantry} onCreate={(body) => create("/api/pantry", body)} />}
     {tab === "plan" && <MealPlan days={plan} recipes={recipes} onAssign={(body) => create("/api/meal-plan", body)} />}
-    {tab === "grocery" && <GroceryList items={grocery} stores={stores} onReload={loadGrocery} />}
+    {tab === "grocery" && <GroceryList items={grocery} stores={stores} onReload={loadGroceryData} />}
     {tab === "settings" && <Settings defaults={storeDefaults} onSaveDefaults={async (defaults) => { const response = await fetch("/api/store-preferences", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ defaults }) }); if (!response.ok) throw new Error("Could not save store defaults."); setStoreDefaults(defaults); setNotice("Store defaults saved."); }} />}
   </main>;
 }

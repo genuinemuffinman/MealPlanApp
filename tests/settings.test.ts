@@ -16,6 +16,16 @@ describe("settings page", () => {
   });
 });
 
+describe("settings loading", () => {
+  it("loads store defaults independently from the grocery list", () => {
+    expect(page).toMatch(/async function loadGroceryList\(\)/);
+    expect(page).toMatch(/async function loadStoreDefaults\(\)/);
+    expect(page).toMatch(/loadStoreDefaults\(\)/);
+    expect(page).toMatch(/loadGroceryList\(\)/);
+    expect(page).not.toMatch(/async function loadGrocery\(\)/);
+  });
+});
+
 describe("recipe workflow", () => {
   it("keeps recipes library-first with an accessible add/edit modal", () => {
     expect(page).toMatch(/Add\/import recipe/);

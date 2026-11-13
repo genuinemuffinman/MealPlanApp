@@ -8,25 +8,32 @@ type RecipeRouteContext = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, { params }: RecipeRouteContext) {
   const { id } = await params;
-  let input: { name: string; servings: number; instructions?: string; ingredients: Parameters<typeof normalizeRecipeIngredient>[0][] };
+  let input: unknown;
   try {
     input = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return NextResponse.json({ error: "Recipe must be an object." }, { status: 400 });
+  }
+  const candidate = input as { name: string; servings: number; instructions?: string; ingredients?: unknown };
+  if (candidate.ingredients !== undefined && !Array.isArray(candidate.ingredients)) {
+    return NextResponse.json({ error: "Ingredients must be an array." }, { status: 400 });
+  }
   const errors = validateRecipe(input as never);
   if (Object.keys(errors).length) return NextResponse.json({ error: "Please correct the highlighted fields.", fieldErrors: errors }, { status: 400 });
 
-  let ingredients;
+  let ingredients: Parameters<typeof normalizeRecipeIngredient>[0][];
   try {
-    ingredients = input.ingredients.map(normalizeRecipeIngredient);
+    ingredients = (candidate.ingredients as Parameters<typeof normalizeRecipeIngredient>[0][]).map(normalizeRecipeIngredient);
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid ingredient constraint." }, { status: 400 });
   }
 
   const found = await withTransaction(async (client) => {
-    const updated = await client.query("UPDATE recipes SET name = $1, servings = $2, instructions = $3 WHERE id = $4 AND household_id = 'default' RETURNING id", [input.name.trim(), input.servings, input.instructions ?? "", id]);
+    const updated = await client.query("UPDATE recipes SET name = $1, servings = $2, instructions = $3 WHERE id = $4 AND household_id = 'default' RETURNING id", [candidate.name.trim(), candidate.servings, candidate.instructions ?? "", id]);
     if (!updated.rowCount) return false;
     await client.query("DELETE FROM ingredients WHERE recipe_id = $1", [id]);
     for (const ingredient of ingredients) {

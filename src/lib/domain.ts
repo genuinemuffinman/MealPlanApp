@@ -171,11 +171,17 @@ function roundQuantity(value: number): number {
 
 export function validateRecipe(input: RecipeInput) {
   const errors: Record<string, string> = {};
-  if (!input.name?.trim()) errors.name = "Recipe name is required.";
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { recipe: "Recipe must be an object." };
+  if (typeof input.name !== "string" || !input.name.trim()) errors.name = "Recipe name is required.";
   if (!Number.isInteger(input.servings) || input.servings < 1) errors.servings = "Servings must be a positive whole number.";
-  if (!input.ingredients?.length) errors.ingredients = "Add at least one ingredient.";
-  input.ingredients?.forEach((ingredient, index) => {
-    if (!ingredient.name?.trim()) errors[`ingredient-${index}`] = "Ingredient name is required.";
+  if (!Array.isArray(input.ingredients) || !input.ingredients.length) errors.ingredients = "Add at least one ingredient.";
+  if (!Array.isArray(input.ingredients)) return errors;
+  input.ingredients.forEach((ingredient, index) => {
+    if (!ingredient || typeof ingredient !== "object" || Array.isArray(ingredient)) {
+      errors[`ingredient-${index}`] = "Ingredient must be an object.";
+      return;
+    }
+    if (typeof ingredient.name !== "string" || !ingredient.name.trim()) errors[`ingredient-${index}`] = "Ingredient name is required.";
     if (!Number.isFinite(ingredient.quantity) || ingredient.quantity < 0) errors[`quantity-${index}`] = "Quantity must be zero or greater.";
   });
   return errors;
