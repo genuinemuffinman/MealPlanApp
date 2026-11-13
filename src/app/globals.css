@@ -7,8 +7,8 @@ html[data-theme="dark"]{color-scheme:dark}
 .hero-actions{display:flex;flex-direction:column;align-items:end;gap:14px}
 .theme-control{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:5px;padding:3px;background:var(--card)}
 .theme-label{font-size:11px;font-weight:700;color:var(--muted);padding:0 6px}
-.theme-option{border-radius:3px;color:var(--muted);padding:6px 8px;font-size:12px;font-weight:700;cursor:pointer}
-.theme-option input{position:absolute;opacity:0;pointer-events:none}
+.theme-option{position:relative;border-radius:3px;color:var(--muted);padding:6px 8px;font-size:12px;font-weight:700;cursor:pointer}
+.theme-option input{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;opacity:0;pointer-events:none;clip:rect(0 0 0 0);white-space:nowrap}
 .theme-option.selected{background:var(--accent);color:#fff}
 :where(button,a,input,select,textarea):focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 [data-theme="dark"] input,[data-theme="dark"] select,[data-theme="dark"] textarea{background:var(--input-surface);border-color:var(--input-border)}
