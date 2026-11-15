@@ -40,6 +40,10 @@ describe("settings loading", () => {
     expect(page).toMatch(/saveDisabled=\{storeDefaults === null \|\| settingsLoading\}/);
     expect(page).toMatch(/catch \(error\) \{ setSettingsError\(error instanceof Error \? error\.message : "Could not load store defaults\."\); \}/);
   });
+
+  it("closes the open settings pane when Escape is pressed", () => {
+    expect(page).toMatch(/useEffect\(\(\) => \{ const close = \(event: KeyboardEvent\) => \{ if \(event\.key === "Escape" && settingsOpen\) setSettingsOpen\(false\); \}; window\.addEventListener\("keydown", close\); return \(\) => window\.removeEventListener\("keydown", close\); \}, \[settingsOpen\]\);/);
+  });
 });
 
 describe("recipe disclosure markup", () => {

@@ -46,6 +46,7 @@ export default function Home() {
     catch (error) { setSettingsError(error instanceof Error ? error.message : "Could not load store defaults."); }
     finally { setSettingsLoading(false); }
   }
+  useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === "Escape" && settingsOpen) setSettingsOpen(false); }; window.addEventListener("keydown", close); return () => window.removeEventListener("keydown", close); }, [settingsOpen]);
   async function loadGroceryData() {
     await Promise.all([loadGroceryList(), loadStoreDefaults()]);
   }
