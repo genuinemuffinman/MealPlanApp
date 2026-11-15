@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   }
   const id = newId();
   await withTransaction(async (client) => {
-    await client.query("INSERT INTO recipes (id, name, servings, instructions) VALUES ($1,$2,$3,$4)", [id, input.name.trim(), input.servings, input.instructions ?? ""]);
+    await client.query("INSERT INTO recipes (id, name, servings, instructions, prep_time_minutes, cook_time_minutes) VALUES ($1,$2,$3,$4,$5,$6)", [id, input.name.trim(), input.servings, input.instructions ?? "", input.prepTimeMinutes ?? null, input.cookTimeMinutes ?? null]);
     for (const ingredient of ingredients) await client.query("INSERT INTO ingredients (id, recipe_id, name, quantity, unit, allow_generic, required_brand, default_store) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", [newId(), id, ingredient.name, ingredient.quantity, ingredient.unit, ingredient.allowGeneric, ingredient.requiredBrand, ingredient.defaultStore]);
   });
   return NextResponse.json({ id }, { status: 201 });

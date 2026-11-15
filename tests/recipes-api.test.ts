@@ -43,7 +43,7 @@ describe("PATCH /api/recipes/[id]", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(updatedRecipe);
-    expect(clientQuery).toHaveBeenNthCalledWith(1, expect.stringContaining("UPDATE recipes"), ["Updated Soup", 6, " Stir well ", "recipe-1"]);
+    expect(clientQuery).toHaveBeenNthCalledWith(1, expect.stringContaining("UPDATE recipes"), ["Updated Soup", 6, " Stir well ", null, null, "recipe-1"]);
     expect(clientQuery).toHaveBeenNthCalledWith(2, "DELETE FROM ingredients WHERE recipe_id = $1", ["recipe-1"]);
     expect(clientQuery).toHaveBeenNthCalledWith(3, expect.stringContaining("INSERT INTO ingredients"), ["ingredient-generated", "recipe-1", "Carrots", 2, "cups", true, null, "ALDI"]);
     expect(query).toHaveBeenCalledWith(expect.stringContaining("FROM recipes"), ["recipe-1"]);

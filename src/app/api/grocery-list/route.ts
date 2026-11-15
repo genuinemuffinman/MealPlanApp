@@ -25,9 +25,11 @@ export function mapGroceryListRows(rows: GroceryListRow[]): PlannedRecipe[] {
   const recipes = new Map<string, PlannedRecipe>();
   for (const row of rows) {
     if (!row.recipe_id || !row.recipe_name || row.recipe_servings == null || row.ingredient_name == null) continue;
-    const recipe = recipes.get(row.recipe_id) ?? { id: row.recipe_id, name: row.recipe_name, servings: numberValue(row.recipe_servings), plannedServings: undefined, ingredients: [] };
+    const scheduledDate = row.plan_date instanceof Date ? row.plan_date.toISOString().slice(0, 10) : String(row.plan_date).slice(0, 10);
+    const key = `${row.recipe_id}:${scheduledDate}`;
+    const recipe = recipes.get(key) ?? { id: row.recipe_id, name: row.recipe_name, servings: numberValue(row.recipe_servings), scheduledDate, plannedServings: undefined, ingredients: [] };
     const ingredient: IngredientInput = { name: row.ingredient_name, quantity: numberValue(row.ingredient_quantity), unit: row.ingredient_unit ?? "", allowGeneric: row.allow_generic ?? true, requiredBrand: row.required_brand, defaultStore: row.default_store };
-    recipe.ingredients.push(ingredient); recipes.set(row.recipe_id, recipe);
+    recipe.ingredients.push(ingredient); recipes.set(key, recipe);
   }
   return [...recipes.values()];
 }

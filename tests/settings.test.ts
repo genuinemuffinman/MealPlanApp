@@ -5,7 +5,8 @@ const page = readFileSync(new URL("../src/app/page.tsx", import.meta.url), "utf8
 
 describe("settings page", () => {
   it("owns theme controls, store defaults, and placeholders outside Grocery List", () => {
-    expect(page).toMatch(/\[\"settings\", \"Settings\"\]/);
+    expect(page).toMatch(/aria-label=\"Open settings\"/);
+    expect(page).not.toMatch(/\\[\\\"settings\\\", \\\"Settings\\\"\\]/);
     expect(page).toMatch(/function Settings\(/);
     expect(page).toMatch(/<ThemeControl \/>/);
     expect(page).toMatch(/Ko-fi/);
@@ -33,6 +34,13 @@ describe("recipe workflow", () => {
     expect(page).toMatch(/Edit/);
     expect(page).toMatch(/body, id\) => create\(id \? `\/api\/recipes\/\$\{id\}` : "\/api\/recipes", body, id \? "PATCH" : "POST"\)/);
     expect(page).toMatch(/\/api\/recipes\/\$\{id\}/);
+  });
+
+  it("renders collapsed recipe summaries with accessible disclosure and time fields", () => {
+    expect(page).toContain("aria-expanded={expanded}");
+    expect(page).toMatch(/prepTimeMinutes/);
+    expect(page).toMatch(/cookTimeMinutes/);
+    expect(page).toContain("ref={element => { ingredientInputRefs.current[i] = element; }}");
   });
 
   it("places ingredient store controls in an accessible context popup and adds after rows", () => {

@@ -12,8 +12,8 @@ export type IngredientInput = {
   defaultStore?: StoreCode | null;
 };
 export type RecipeIngredient = IngredientInput;
-export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[] };
-export type PlannedRecipe = { id: string; name: string; servings: number; ingredients: IngredientInput[]; plannedServings?: number };
+export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[]; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null };
+export type PlannedRecipe = { id: string; name: string; servings: number; ingredients: IngredientInput[]; plannedServings?: number; scheduledDate?: string };
 export type PantryInput = { name: string; quantity: number; unit: string; location: string; expiryDate?: string; allowGeneric?: boolean; requiredBrand?: string | null };
 export type GeneratedGroceryItem = {
   key: string;
@@ -120,49 +120,33 @@ function resolveStore(ingredient: IngredientInput, householdDefaults: HouseholdS
   return "UNASSIGNED";
 }
 
-export function buildGroceryList(
-  recipes: PlannedRecipe[],
-  pantry: PantryInput[],
-  householdDefaults: HouseholdStorePreferences | Partial<Record<StoreCode, StoreCode | null>>,
-): GroceryItem[] {
+export function buildGroceryList(recipes: PlannedRecipe[], pantry: PantryInput[], householdDefaults: HouseholdStorePreferences | Partial<Record<StoreCode, StoreCode | null>>): GroceryItem[] {
   const aggregated = new Map<string, GeneratedGroceryItem>();
-  for (const recipe of recipes) {
+  const remainingPantry = pantry.map(stock => Math.max(0, stock.quantity));
+  const orderedRecipes = [...recipes].sort((a, b) => (a.scheduledDate ?? "9999-99-99").localeCompare(b.scheduledDate ?? "9999-99-99"));
+  for (const recipe of orderedRecipes) {
     const multiplier = recipe.plannedServings === undefined ? 1 : recipe.plannedServings / recipe.servings;
     for (const ingredient of recipe.ingredients) {
-      const name = normalizeIngredientName(ingredient.name);
-      const unit = normalizeUnit(ingredient.unit);
-      const allowGeneric = ingredient.allowGeneric ?? true;
-      const requiredBrand = allowGeneric ? null : normalizeBrand(ingredient.requiredBrand);
+      const name = normalizeIngredientName(ingredient.name); const unit = normalizeUnit(ingredient.unit);
+      const allowGeneric = ingredient.allowGeneric ?? true; const requiredBrand = allowGeneric ? null : normalizeBrand(ingredient.requiredBrand);
       const store = resolveStore(ingredient, householdDefaults);
+      let needed = ingredient.quantity * multiplier;
+      for (let index = 0; index < pantry.length && needed > 0; index += 1) {
+        const stock = pantry[index];
+        if (stock.expiryDate && recipe.scheduledDate && stock.expiryDate < recipe.scheduledDate) continue;
+        if (normalizeIngredientName(stock.name) !== name || normalizeUnit(stock.unit) !== unit) continue;
+        const stockBrand = normalizeBrand(stock.requiredBrand);
+        if (requiredBrand ? stockBrand !== requiredBrand : (!allowGeneric && stockBrand !== null)) continue;
+        const allocation = Math.min(needed, remainingPantry[index]); needed -= allocation; remainingPantry[index] -= allocation;
+      }
+      if (needed <= 0) continue;
       const key = [name, unit, allowGeneric ? "generic" : "strict", requiredBrand ?? "", store].join("|");
       const existing = aggregated.get(key);
-      if (existing) {
-        existing.quantity += ingredient.quantity * multiplier;
-        if (!existing.recipeNames.includes(recipe.name)) existing.recipeNames.push(recipe.name);
-      } else {
-        aggregated.set(key, { key, name, quantity: ingredient.quantity * multiplier, unit, allowGeneric, requiredBrand, store, recipeNames: [recipe.name], source: "generated", purchased: false });
-      }
+      if (existing) { existing.quantity += needed; if (!existing.recipeNames.includes(recipe.name)) existing.recipeNames.push(recipe.name); }
+      else aggregated.set(key, { key, name, quantity: needed, unit, allowGeneric, requiredBrand, store, recipeNames: [recipe.name], source: "generated", purchased: false });
     }
   }
-
-  const remainingPantry = pantry.map(stock => Math.max(0, stock.quantity));
-  aggregated.forEach(item => {
-    let remaining = item.quantity;
-    for (let index = 0; index < pantry.length; index += 1) {
-      const stock = pantry[index];
-      if (normalizeIngredientName(stock.name) !== item.name || normalizeUnit(stock.unit) !== item.unit) continue;
-      const stockBrand = normalizeBrand(stock.requiredBrand);
-      if (item.requiredBrand ? stockBrand !== item.requiredBrand : (!item.allowGeneric && stockBrand !== null)) continue;
-      const allocation = Math.min(remaining, remainingPantry[index]);
-      remaining -= allocation;
-      remainingPantry[index] -= allocation;
-      if (remaining <= 0) break;
-    }
-    item.quantity = roundQuantity(Math.max(0, remaining));
-  });
-  const result: GroceryItem[] = [];
-  aggregated.forEach(item => { if (item.quantity > 0) result.push(item); });
-  return result;
+  const result: GroceryItem[] = []; aggregated.forEach(item => { item.quantity = roundQuantity(item.quantity); if (item.quantity > 0) result.push(item); }); return result;
 }
 
 function roundQuantity(value: number): number {
@@ -174,6 +158,8 @@ export function validateRecipe(input: RecipeInput) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return { recipe: "Recipe must be an object." };
   if (typeof input.name !== "string" || !input.name.trim()) errors.name = "Recipe name is required.";
   if (!Number.isInteger(input.servings) || input.servings < 1) errors.servings = "Servings must be a positive whole number.";
+  if (input.prepTimeMinutes !== undefined && input.prepTimeMinutes !== null && (!Number.isInteger(input.prepTimeMinutes) || input.prepTimeMinutes < 0)) errors.prepTimeMinutes = "Prep time must be a non-negative whole number.";
+  if (input.cookTimeMinutes !== undefined && input.cookTimeMinutes !== null && (!Number.isInteger(input.cookTimeMinutes) || input.cookTimeMinutes < 0)) errors.cookTimeMinutes = "Cook time must be a non-negative whole number.";
   if (!Array.isArray(input.ingredients) || !input.ingredients.length) errors.ingredients = "Add at least one ingredient.";
   if (!Array.isArray(input.ingredients)) return errors;
   input.ingredients.forEach((ingredient, index) => {

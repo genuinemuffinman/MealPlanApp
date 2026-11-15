@@ -18,7 +18,7 @@ export async function PATCH(request: Request, { params }: RecipeRouteContext) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return NextResponse.json({ error: "Recipe must be an object." }, { status: 400 });
   }
-  const candidate = input as { name: string; servings: number; instructions?: string; ingredients?: unknown };
+  const candidate = input as { name: string; servings: number; instructions?: string; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null; ingredients?: unknown };
   if (candidate.ingredients !== undefined && !Array.isArray(candidate.ingredients)) {
     return NextResponse.json({ error: "Ingredients must be an array." }, { status: 400 });
   }
@@ -33,7 +33,7 @@ export async function PATCH(request: Request, { params }: RecipeRouteContext) {
   }
 
   const found = await withTransaction(async (client) => {
-    const updated = await client.query("UPDATE recipes SET name = $1, servings = $2, instructions = $3 WHERE id = $4 AND household_id = 'default' RETURNING id", [candidate.name.trim(), candidate.servings, candidate.instructions ?? "", id]);
+    const updated = await client.query("UPDATE recipes SET name = $1, servings = $2, instructions = $3, prep_time_minutes = $4, cook_time_minutes = $5 WHERE id = $6 AND household_id = 'default' RETURNING id", [candidate.name.trim(), candidate.servings, candidate.instructions ?? "", candidate.prepTimeMinutes ?? null, candidate.cookTimeMinutes ?? null, id]);
     if (!updated.rowCount) return false;
     await client.query("DELETE FROM ingredients WHERE recipe_id = $1", [id]);
     for (const ingredient of ingredients) {

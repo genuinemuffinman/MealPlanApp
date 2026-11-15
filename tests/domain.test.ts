@@ -119,7 +119,22 @@ describe("alpha domain rules", () => {
       { plan_date: "2026-01-01", recipe_id: "r1", recipe_name: "Chili", recipe_servings: 2, ingredient_name: "Beans", ingredient_quantity: "2", ingredient_unit: "cans", allow_generic: true, required_brand: null, default_store: null },
       { plan_date: "2026-01-02", recipe_id: null, recipe_name: null, recipe_servings: null, ingredient_name: null, ingredient_quantity: null, ingredient_unit: null, allow_generic: null, required_brand: null, default_store: null },
     ]);
-    expect(mapped).toEqual([{ id: "r1", name: "Chili", servings: 2, plannedServings: undefined, ingredients: [{ name: "Beans", quantity: 2, unit: "cans", allowGeneric: true, requiredBrand: null, defaultStore: null }] }]);
+    expect(mapped).toEqual([{ id: "r1", name: "Chili", servings: 2, plannedServings: undefined, scheduledDate: "2026-01-01", ingredients: [{ name: "Beans", quantity: 2, unit: "cans", allowGeneric: true, requiredBrand: null, defaultStore: null }] }]);
+  });
+
+  it("keeps scheduled dates and does not use expired pantry stock for a meal", () => {
+    const mapped = mapGroceryListRows([
+      { plan_date: "2026-01-01", recipe_id: "r1", recipe_name: "Soup", recipe_servings: 1, ingredient_name: "beans", ingredient_quantity: "2", ingredient_unit: "cans", allow_generic: true, required_brand: null, default_store: null },
+      { plan_date: "2026-01-03", recipe_id: "r1", recipe_name: "Soup", recipe_servings: 1, ingredient_name: "beans", ingredient_quantity: "2", ingredient_unit: "cans", allow_generic: true, required_brand: null, default_store: null },
+    ]);
+    expect(mapped).toHaveLength(2);
+    expect(mapped.map(recipe => recipe.scheduledDate)).toEqual(["2026-01-01", "2026-01-03"]);
+    expect(buildGroceryList(mapped, [{ name: "beans", quantity: 2, unit: "cans", location: "PANTRY", expiryDate: "2026-01-02" }], {})).toMatchObject([{ quantity: 2 }]);
+  });
+
+  it("allows pantry stock expiring on the scheduled meal date", () => {
+    const recipe = { id: "r", name: "Soup", servings: 1, scheduledDate: "2026-01-01", ingredients: [{ name: "beans", quantity: 2, unit: "cans" }] };
+    expect(buildGroceryList([recipe], [{ name: "beans", quantity: 2, unit: "cans", location: "PANTRY", expiryDate: "2026-01-01" }], {})).toEqual([]);
   });
 
   it("uses ingredient store, then explicit household default, then UNASSIGNED", () => {

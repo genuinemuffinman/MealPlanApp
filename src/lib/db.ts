@@ -13,6 +13,8 @@ async function ensureSchema() {
           name TEXT NOT NULL,
           servings INTEGER NOT NULL DEFAULT 4,
           instructions TEXT NOT NULL DEFAULT '',
+          prep_time_minutes INTEGER,
+          cook_time_minutes INTEGER,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
         CREATE TABLE IF NOT EXISTS ingredients (
@@ -28,6 +30,8 @@ async function ensureSchema() {
         ALTER TABLE ingredients ADD COLUMN IF NOT EXISTS allow_generic BOOLEAN NOT NULL DEFAULT TRUE;
         ALTER TABLE ingredients ADD COLUMN IF NOT EXISTS required_brand TEXT;
         ALTER TABLE ingredients ADD COLUMN IF NOT EXISTS default_store TEXT;
+        ALTER TABLE recipes ADD COLUMN IF NOT EXISTS prep_time_minutes INTEGER;
+        ALTER TABLE recipes ADD COLUMN IF NOT EXISTS cook_time_minutes INTEGER;
         CREATE TABLE IF NOT EXISTS household_store_preferences (
           household_id TEXT PRIMARY KEY,
           defaults JSONB NOT NULL DEFAULT '{}'::jsonb
