@@ -16,9 +16,18 @@ describe("settings page", () => {
     expect(grocery).not.toMatch(/HOUSEHOLD DEFAULTS/);
   });
 
-  it("renders the Ko-fi placeholder as a safe external support link", () => {
-    expect(page).toMatch(/<a href="https:\/\/ko-fi\.com\/genuinemuffinman" target="_blank" rel="noopener noreferrer">Ko-fi<\/a>/);
+  it("renders a visibly discoverable Ko-fi support link with safe external attributes", () => {
+    expect(page).toMatch(/<a href="https:\/\/ko-fi\.com\/genuinemuffinman" target="_blank" rel="noopener noreferrer">Support on Ko-fi<\/a>/);
     expect(page).toMatch(/<span className="placeholder-badge">Coming soon<\/span>/);
+  });
+});
+
+describe("pantry generic preference", () => {
+  it("uses Generic as the checkbox label and accessible name", () => {
+    const pantry = page.slice(page.indexOf("function Pantry"), page.indexOf("function MealPlan"));
+    expect(pantry).toContain('checked={form.allowGeneric}');
+    expect(pantry).toContain(' /> Generic</label>');
+    expect(pantry).not.toContain("Allow generic");
   });
 });
 
