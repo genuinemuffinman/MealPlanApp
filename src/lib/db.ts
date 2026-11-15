@@ -9,7 +9,7 @@ type DatabaseEnvironment = Pick<NodeJS.ProcessEnv, "NODE_ENV"> & { TEST_DATABASE
 export function getDatabaseSchema(environment: DatabaseEnvironment = process.env) {
   if (environment.NODE_ENV !== "test") return "public";
 
-  const schema = environment.TEST_DATABASE_SCHEMA || DEFAULT_TEST_SCHEMA;
+  const schema = environment.TEST_DATABASE_SCHEMA ?? DEFAULT_TEST_SCHEMA;
   if (!SAFE_SCHEMA_NAME.test(schema) || UNSAFE_SCHEMA_NAMES.has(schema) || schema.startsWith("pg_")) {
     throw new Error(`Refusing unsafe test database schema: ${schema || "(empty)"}`);
   }
@@ -23,8 +23,20 @@ const connectionString = process.env.DATABASE_URL ?? (
     ? `postgresql://${process.env.USER ?? "postgres"}@/mealplan?host=/var/run/postgresql`
     : "postgres://mealplan:***@localhost:5432/mealplan"
 );
+
+function getPoolConnectionString(value: string) {
+  if (!isTestRuntime) return value;
+  const queryStart = value.indexOf("?");
+  if (queryStart < 0) return value;
+  const query = new URLSearchParams(value.slice(queryStart + 1));
+  query.delete("options");
+  const base = value.slice(0, queryStart);
+  const sanitizedQuery = query.toString();
+  return sanitizedQuery ? `${base}?${sanitizedQuery}` : base;
+}
+
 const pool = new Pool({
-  connectionString,
+  connectionString: getPoolConnectionString(connectionString),
   options: `-c search_path=${databaseSchema}`,
 });
 let schemaReady: Promise<void> | undefined;

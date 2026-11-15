@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { query, getDatabaseSchema } from "@/lib/db";
 
 describe("database test isolation", () => {
-  it("uses the dedicated test schema for database-backed tests", async () => {
+  it("uses the dedicated test schema even when DATABASE_URL requests public", async () => {
     const result = await query<{ current_schema: string; search_path: string }>(
       "SELECT current_schema(), current_setting('search_path') AS search_path",
     );
@@ -20,8 +20,10 @@ describe("database test isolation", () => {
   });
 
   it("fails closed for unsafe test schema overrides", () => {
-    expect(() => getDatabaseSchema({ NODE_ENV: "test", TEST_DATABASE_SCHEMA: "public" })).toThrow(/unsafe/i);
-    expect(() => getDatabaseSchema({ NODE_ENV: "test", TEST_DATABASE_SCHEMA: "mealplan_test; DROP SCHEMA public" })).toThrow(/unsafe/i);
+    for (const schema of ["", "public", "pg_catalog", "information_schema", "pg_toast", "pg_temp", "mealplan_test; DROP SCHEMA public"]) {
+      expect(() => getDatabaseSchema({ NODE_ENV: "test", TEST_DATABASE_SCHEMA: schema })).toThrow(/unsafe/i);
+    }
+    expect(getDatabaseSchema({ NODE_ENV: "test" })).toBe("mealplan_test");
     expect(getDatabaseSchema({ NODE_ENV: "production", TEST_DATABASE_SCHEMA: "public" })).toBe("public");
   });
 });
