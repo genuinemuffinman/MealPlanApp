@@ -25,6 +25,23 @@ describe("settings loading", () => {
     expect(page).toMatch(/loadGroceryList\(\)/);
     expect(page).not.toMatch(/async function loadGrocery\(\)/);
   });
+
+  it("waits for store defaults before opening settings and disables stale saves", () => {
+    expect(page).toMatch(/const \[storeDefaults, setStoreDefaults\] = useState<HouseholdStorePreferences \| null>\(null\)/);
+    expect(page).toMatch(/async function openSettings\(\) \{[\s\S]*?await loadStoreDefaults\(\);[\s\S]*?setSettingsOpen\(true\);/);
+    expect(page).toMatch(/onClick=\{openSettings\}/);
+    expect(page).toMatch(/saveDisabled=\{storeDefaults === null \|\| settingsLoading\}/);
+    expect(page).toMatch(/disabled=\{saveDisabled\}/);
+    expect(page).toMatch(/settingsLoading/);
+  });
+});
+
+describe("recipe disclosure markup", () => {
+  it("does not nest a heading inside the disclosure button", () => {
+    const summary = page.slice(page.indexOf('className="recipe-summary"'), page.indexOf('<button className="text-button" type="button" onClick={() => openForm(recipe)}'));
+    expect(summary).not.toMatch(/<button[\s\S]*<h3/);
+    expect(page).toContain("<h3 className=\"recipe-title\">");
+  });
 });
 
 describe("recipe workflow", () => {
