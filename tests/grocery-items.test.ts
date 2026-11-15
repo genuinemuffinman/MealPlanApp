@@ -18,6 +18,8 @@ import { GET as getList, getGroceryListResponse } from "@/app/api/grocery-list/r
 import { POST as createItem } from "@/app/api/grocery-items/route";
 import { PATCH as updateItem } from "@/app/api/grocery-items/[id]/route";
 import { PATCH as regenerate } from "@/app/api/grocery-list/regenerate/route";
+import { mapPantryRows } from "@/app/api/grocery-list/route";
+import { POST as createPantry } from "@/app/api/pantry/route";
 
 const jsonRequest = (value: unknown) => new Request("http://localhost/api", { method: "POST", body: JSON.stringify(value), headers: { "content-type": "application/json" } });
 const patchRequest = (value: unknown) => new Request("http://localhost/api", { method: "PATCH", body: JSON.stringify(value), headers: { "content-type": "application/json" } });
@@ -122,5 +124,34 @@ describe("grocery persistence API", () => {
     const response = await regenerate();
     expect(response.status).toBe(200);
     expect((await query("SELECT item_key FROM grocery_item_states WHERE item_key=$1", [generated.key])).rowCount).toBe(0);
+  });
+});
+
+describe("pantry controls", () => {
+  beforeEach(async () => {
+    await query("TRUNCATE pantry_items CASCADE");
+  });
+
+  it("maps persisted pantry brand controls and normalizes Date expiry values", () => {
+    expect(mapPantryRows([{ name: "Ground Beef", quantity: "1", unit: "lb", location: "FREEZER", expiryDate: new Date("2026-11-13T00:00:00Z"), allow_generic: false, required_brand: "  Acme  " }])).toEqual([
+      { name: "Ground Beef", quantity: 1, unit: "lb", location: "FREEZER", expiryDate: "2026-11-13", allowGeneric: false, requiredBrand: "  Acme  " },
+    ]);
+  });
+
+  it("persists strict brands and defaults legacy-shaped submissions to generic", async () => {
+    const strict = await createPantry(jsonRequest({ name: "Ground Beef", quantity: 1, unit: "lb", location: "FREEZER", allowGeneric: false, requiredBrand: "Acme" }));
+    expect(strict.status).toBe(201);
+    const generic = await createPantry(jsonRequest({ name: "Beans", quantity: 2, unit: "cans", location: "PANTRY", requiredBrand: "Ignored" }));
+    expect(generic.status).toBe(201);
+    expect((await query("SELECT name, allow_generic, required_brand FROM pantry_items ORDER BY name")).rows).toEqual([
+      { name: "Beans", allow_generic: true, required_brand: null },
+      { name: "Ground Beef", allow_generic: false, required_brand: "Acme" },
+    ]);
+  });
+
+  it("rejects a strict pantry item without a nonblank brand", async () => {
+    const response = await createPantry(jsonRequest({ name: "Beans", quantity: 1, unit: "can", location: "PANTRY", allowGeneric: false, requiredBrand: "  " }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).fieldErrors).toHaveProperty("requiredBrand");
   });
 });

@@ -33,18 +33,21 @@ export function mapGroceryListRows(rows: GroceryListRow[]): PlannedRecipe[] {
   }
   return [...recipes.values()];
 }
-type PantryRow = Pick<PantryInput, "name" | "unit" | "location" | "expiryDate" | "requiredBrand"> & { quantity: number | string; allow_generic?: boolean };
+type PantryRow = Pick<PantryInput, "name" | "unit" | "location" | "expiryDate"> & { quantity: number | string; allow_generic?: boolean | null; required_brand?: string | null };
+export function mapPantryRows(rows: PantryRow[]): PantryInput[] {
+  return rows.map(row => ({ name: row.name, quantity: numberValue(row.quantity), unit: row.unit, location: row.location, expiryDate: row.expiryDate instanceof Date ? row.expiryDate.toISOString().slice(0, 10) : row.expiryDate, allowGeneric: row.allow_generic ?? true, requiredBrand: row.required_brand ?? null }));
+}
 export const stores = [...STORE_CODES, "UNASSIGNED"] as const;
 
 export type QueryExecutor = <T extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]) => Promise<{ rows: T[] }>;
 
 export async function getGroceryListResponse(runQuery: QueryExecutor = query, includeCleared = false) {
   const planned = await runQuery<GroceryListRow>(`SELECT e.plan_date, r.id AS recipe_id, r.name AS recipe_name, r.servings AS recipe_servings, i.name AS ingredient_name, i.quantity AS ingredient_quantity, i.unit AS ingredient_unit, i.allow_generic, i.required_brand, i.default_store FROM meal_plan_entries e JOIN recipes r ON r.id = e.recipe_id JOIN ingredients i ON i.recipe_id = r.id WHERE e.household_id = 'default' AND r.household_id = 'default' ORDER BY e.plan_date, r.id, i.id`);
-  const pantry = await runQuery<PantryRow>(`SELECT name, quantity, unit, location, expiry_date AS "expiryDate", TRUE AS allow_generic, NULL AS required_brand FROM pantry_items WHERE household_id = 'default' ORDER BY id`);
+  const pantry = await runQuery<PantryRow>(`SELECT name, quantity, unit, location, expiry_date AS "expiryDate", allow_generic, required_brand FROM pantry_items WHERE household_id = 'default' ORDER BY id`);
   const preferences = await runQuery<{ defaults: unknown }>("SELECT defaults FROM household_store_preferences WHERE household_id = 'default'");
   const manual = await runQuery<{ id: string; name: string; quantity: number | string; unit: string; store: StoreCode | null; note: string; purchased: boolean }>("SELECT id, name, quantity, unit, store, note, purchased FROM grocery_list_items WHERE household_id = 'default' ORDER BY created_at, id");
   const states = await runQuery<{ item_key: string; purchased: boolean; cleared: boolean }>("SELECT item_key, purchased, cleared FROM grocery_item_states WHERE household_id = 'default'");
-  const pantryItems: PantryInput[] = pantry.rows.map(row => ({ name: row.name, quantity: numberValue(row.quantity), unit: row.unit, location: row.location, expiryDate: row.expiryDate, allowGeneric: row.allow_generic ?? true, requiredBrand: row.requiredBrand ?? null }));
+  const pantryItems = mapPantryRows(pantry.rows);
   const householdDefaults = preferences.rows[0] ? validateStorePreferences(preferences.rows[0].defaults) : {};
   const generated = buildGroceryList(mapGroceryListRows(planned.rows), pantryItems, householdDefaults) as GeneratedGroceryItem[];
   const stateByKey = new Map(states.rows.map(row => [row.item_key, row]));

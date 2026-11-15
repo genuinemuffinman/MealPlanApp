@@ -20,6 +20,11 @@ describe("alpha domain rules", () => {
     expect(Object.keys(validatePantry({ name: "rice", quantity: 1.5, unit: "lb", location: "PANTRY" }))).toHaveLength(0);
     expect(validatePantry({ name: "rice", quantity: -1, unit: "lb", location: "PANTRY" })).toHaveProperty("quantity");
   });
+  it("requires a nonblank brand only when generic substitutions are disallowed", () => {
+    expect(validatePantry({ name: "beans", quantity: 1, unit: "can", location: "PANTRY", allowGeneric: false })).toHaveProperty("requiredBrand");
+    expect(validatePantry({ name: "beans", quantity: 1, unit: "can", location: "PANTRY", allowGeneric: false, requiredBrand: "  Brand A  " })).not.toHaveProperty("requiredBrand");
+    expect(validatePantry({ name: "beans", quantity: 1, unit: "can", location: "PANTRY", allowGeneric: true, requiredBrand: "Brand A" })).not.toHaveProperty("requiredBrand");
+  });
   it("generates exactly ten consecutive dates", () => {
     const dates = tenDates(new Date("2026-01-01T12:00:00Z"));
     expect(dates).toHaveLength(10); expect(dates[0]).toBe("2026-01-01"); expect(dates[9]).toBe("2026-01-10");
@@ -135,6 +140,13 @@ describe("alpha domain rules", () => {
   it("allows pantry stock expiring on the scheduled meal date", () => {
     const recipe = { id: "r", name: "Soup", servings: 1, scheduledDate: "2026-01-01", ingredients: [{ name: "beans", quantity: 2, unit: "cans" }] };
     expect(buildGroceryList([recipe], [{ name: "beans", quantity: 2, unit: "cans", location: "PANTRY", expiryDate: "2026-01-01" }], {})).toEqual([]);
+  });
+
+  it("normalizes PostgreSQL Date pantry expiry at the grocery API boundary", () => {
+    const recipe = { id: "r", name: "Dinner", servings: 1, scheduledDate: "2026-11-15", ingredients: [{ name: "ground beef", quantity: 1, unit: "lb" }] };
+    expect(buildGroceryList([recipe], [{ name: "ground beef", quantity: 1, unit: "lb", location: "PANTRY", expiryDate: new Date("2026-11-13T00:00:00Z") as never }], {})).toEqual([
+      expect.objectContaining({ name: "ground beef", quantity: 1 }),
+    ]);
   });
 
   it("uses ingredient store, then explicit household default, then UNASSIGNED", () => {

@@ -88,8 +88,12 @@ async function ensureSchema() {
           quantity NUMERIC NOT NULL DEFAULT 1,
           unit TEXT NOT NULL DEFAULT '',
           location TEXT NOT NULL DEFAULT 'PANTRY',
-          expiry_date DATE
+          expiry_date DATE,
+          allow_generic BOOLEAN NOT NULL DEFAULT TRUE,
+          required_brand TEXT
         );
+        ALTER TABLE pantry_items ADD COLUMN IF NOT EXISTS allow_generic BOOLEAN NOT NULL DEFAULT TRUE;
+        ALTER TABLE pantry_items ADD COLUMN IF NOT EXISTS required_brand TEXT;
         CREATE TABLE IF NOT EXISTS meal_plan_entries (
           id TEXT PRIMARY KEY,
           household_id TEXT NOT NULL DEFAULT 'default',

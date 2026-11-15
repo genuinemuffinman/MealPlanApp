@@ -14,7 +14,7 @@ export type IngredientInput = {
 export type RecipeIngredient = IngredientInput;
 export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[]; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null };
 export type PlannedRecipe = { id: string; name: string; servings: number; ingredients: IngredientInput[]; plannedServings?: number; scheduledDate?: string };
-export type PantryInput = { name: string; quantity: number; unit: string; location: string; expiryDate?: string; allowGeneric?: boolean; requiredBrand?: string | null };
+export type PantryInput = { name: string; quantity: number; unit: string; location: string; expiryDate?: string | Date; allowGeneric?: boolean; requiredBrand?: string | null };
 export type GeneratedGroceryItem = {
   key: string;
   name: string;
@@ -133,7 +133,8 @@ export function buildGroceryList(recipes: PlannedRecipe[], pantry: PantryInput[]
       let needed = ingredient.quantity * multiplier;
       for (let index = 0; index < pantry.length && needed > 0; index += 1) {
         const stock = pantry[index];
-        if (stock.expiryDate && recipe.scheduledDate && stock.expiryDate < recipe.scheduledDate) continue;
+        const expiryDate = stock.expiryDate instanceof Date ? stock.expiryDate.toISOString().slice(0, 10) : stock.expiryDate;
+        if (expiryDate && recipe.scheduledDate && expiryDate < recipe.scheduledDate) continue;
         if (normalizeIngredientName(stock.name) !== name || normalizeUnit(stock.unit) !== unit) continue;
         const stockBrand = normalizeBrand(stock.requiredBrand);
         if (requiredBrand ? stockBrand !== requiredBrand : (!allowGeneric && stockBrand !== null)) continue;
@@ -178,6 +179,9 @@ export function validatePantry(input: PantryInput) {
   if (!input.name?.trim()) errors.name = "Item name is required.";
   if (!Number.isFinite(input.quantity) || input.quantity < 0) errors.quantity = "Quantity must be zero or greater.";
   if (!input.location) errors.location = "Choose a location.";
+  if (input.allowGeneric !== undefined && typeof input.allowGeneric !== "boolean") errors.allowGeneric = "Allow generic must be a boolean.";
+  if (input.requiredBrand !== undefined && input.requiredBrand !== null && typeof input.requiredBrand !== "string") errors.requiredBrand = "Brand must be text.";
+  if (input.allowGeneric === false && (typeof input.requiredBrand !== "string" || !input.requiredBrand.trim())) errors.requiredBrand = "Brand is required when generic substitutions are not allowed.";
   return errors;
 }
 
