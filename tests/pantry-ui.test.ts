@@ -8,7 +8,9 @@ describe("pantry form UI regression", () => {
   it("has accessible brand controls and focuses item name only after a successful submit", () => {
     expect(pantrySource).toContain('const itemNameRef = useRef<HTMLInputElement>(null);');
     expect(pantrySource).toContain('<label>Brand<input');
-    expect(pantrySource).toContain('type="checkbox" checked={form.allowGeneric}');
+    expect(pantrySource).toContain('<label className="generic-control" htmlFor="allow-generic">');
+    expect(pantrySource).toContain('id="allow-generic" type="checkbox" checked={form.allowGeneric}');
+    expect(pantrySource).toContain('<span>Generic</span></label>');
     expect(pantrySource).toContain('ref={itemNameRef}');
     expect(pantrySource).toMatch(/await onCreate\(\{[\s\S]*?itemNameRef\.current\?\.focus\(\);/);
     expect(pantrySource).not.toMatch(/catch \(e\) \{[\s\S]*?itemNameRef\.current\?\.focus/);

@@ -16,9 +16,11 @@ describe("settings page", () => {
     expect(grocery).not.toMatch(/HOUSEHOLD DEFAULTS/);
   });
 
-  it("renders a live, visibly discoverable Ko-fi support link with safe external attributes", () => {
+  it("renders plain Ko-fi support text and a separate coffee button with safe external attributes", () => {
     const support = page.slice(page.indexOf('<p className="eyebrow">SUPPORT</p>'), page.indexOf('<p className="eyebrow">ABOUT</p>'));
-    expect(support).toMatch(/<a href="https:\/\/ko-fi\.com\/genuinemuffinman" target="_blank" rel="noopener noreferrer">Support on Ko-fi<\/a>/);
+    expect(support).toContain("<h3>Support on Ko-fi</h3>");
+    expect(support).not.toMatch(/<h3>\s*<a[^>]*>Support on Ko-fi<\/a>\s*<\/h3>/);
+    expect(support).toMatch(/<a className="primary support-button" href="https:\/\/ko-fi\.com\/genuinemuffinman" target="_blank" rel="noopener noreferrer">Buy me a coffee<\/a>/);
     expect(support).not.toMatch(/future release|Coming soon/);
   });
 });
@@ -27,7 +29,8 @@ describe("pantry generic preference", () => {
   it("uses Generic as the checkbox label and accessible name", () => {
     const pantry = page.slice(page.indexOf("function Pantry"), page.indexOf("function MealPlan"));
     expect(pantry).toContain('checked={form.allowGeneric}');
-    expect(pantry).toContain(' /> Generic</label>');
+    expect(pantry).toMatch(/<label className="generic-control" htmlFor="allow-generic">\s*<input id="allow-generic" type="checkbox" checked=\{form\.allowGeneric\}/);
+    expect(pantry).toContain('<span>Generic</span></label>');
     expect(pantry).not.toContain("Allow generic");
   });
 });
