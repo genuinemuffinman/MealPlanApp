@@ -1,11 +1,44 @@
 import { Pool, type QueryResultRow } from "pg";
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://mealplan:mealplan@localhost:5432/mealplan" });
+const DEFAULT_TEST_SCHEMA = "mealplan_test";
+const UNSAFE_SCHEMA_NAMES = new Set(["", "public", "pg_catalog", "information_schema"]);
+const SAFE_SCHEMA_NAME = /^[a-z_][a-z0-9_]*$/;
+
+type DatabaseEnvironment = Pick<NodeJS.ProcessEnv, "NODE_ENV"> & { TEST_DATABASE_SCHEMA?: string };
+
+export function getDatabaseSchema(environment: DatabaseEnvironment = process.env) {
+  if (environment.NODE_ENV !== "test") return "public";
+
+  const schema = environment.TEST_DATABASE_SCHEMA || DEFAULT_TEST_SCHEMA;
+  if (!SAFE_SCHEMA_NAME.test(schema) || UNSAFE_SCHEMA_NAMES.has(schema) || schema.startsWith("pg_")) {
+    throw new Error(`Refusing unsafe test database schema: ${schema || "(empty)"}`);
+  }
+  return schema;
+}
+
+const isTestRuntime = process.env.NODE_ENV === "test";
+const databaseSchema = getDatabaseSchema();
+const connectionString = process.env.DATABASE_URL ?? (
+  isTestRuntime
+    ? `postgresql://${process.env.USER ?? "postgres"}@/mealplan?host=/var/run/postgresql`
+    : "postgres://mealplan:***@localhost:5432/mealplan"
+);
+const pool = new Pool({
+  connectionString,
+  options: `-c search_path=${databaseSchema}`,
+});
 let schemaReady: Promise<void> | undefined;
 
 async function ensureSchema() {
   if (!schemaReady) {
     schemaReady = (async () => {
+      if (isTestRuntime) {
+        await pool.query(`CREATE SCHEMA IF NOT EXISTS "${databaseSchema}"`);
+      }
+      const schemaCheck = await pool.query<{ current_schema: string }>("SELECT current_schema()");
+      if (schemaCheck.rows[0]?.current_schema !== databaseSchema) {
+        throw new Error(`Refusing database access outside resolved schema: expected ${databaseSchema}, got ${schemaCheck.rows[0]?.current_schema ?? "(none)"}`);
+      }
       await pool.query(`
         CREATE TABLE IF NOT EXISTS recipes (
           id TEXT PRIMARY KEY,

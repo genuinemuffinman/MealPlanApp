@@ -65,6 +65,8 @@ npm run dev
 
 A PostgreSQL instance is required for the API routes. Set `DATABASE_URL` in `.env` or run the database service through Docker Compose.
 
+Vitest runs with `NODE_ENV=test` and automatically uses the `mealplan_test` schema in the configured database (or the local peer-authenticated `mealplan` database when `DATABASE_URL` is omitted). The test schema is created and initialized automatically. To use another isolated schema, set `TEST_DATABASE_SCHEMA` to a lowercase PostgreSQL identifier; `public`, empty names, and system schemas are rejected. Never point tests at production tables.
+
 For a production build:
 
 ```bash
