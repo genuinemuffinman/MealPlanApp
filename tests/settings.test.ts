@@ -16,9 +16,10 @@ describe("settings page", () => {
     expect(grocery).not.toMatch(/HOUSEHOLD DEFAULTS/);
   });
 
-  it("renders a visibly discoverable Ko-fi support link with safe external attributes", () => {
-    expect(page).toMatch(/<a href="https:\/\/ko-fi\.com\/genuinemuffinman" target="_blank" rel="noopener noreferrer">Support on Ko-fi<\/a>/);
-    expect(page).toMatch(/<span className="placeholder-badge">Coming soon<\/span>/);
+  it("renders a live, visibly discoverable Ko-fi support link with safe external attributes", () => {
+    const support = page.slice(page.indexOf('<p className="eyebrow">SUPPORT</p>'), page.indexOf('<p className="eyebrow">ABOUT</p>'));
+    expect(support).toMatch(/<a href="https:\/\/ko-fi\.com\/genuinemuffinman" target="_blank" rel="noopener noreferrer">Support on Ko-fi<\/a>/);
+    expect(support).not.toMatch(/future release|Coming soon/);
   });
 });
 
