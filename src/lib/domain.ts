@@ -39,6 +39,17 @@ export type ManualGroceryItem = {
 };
 export type GroceryItem = GeneratedGroceryItem | ManualGroceryItem;
 
+export function normalizeDateOnly(value: Date | string | undefined): string {
+  if (value === undefined) return "";
+  if (value instanceof Date) {
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    const day = String(value.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+  return String(value).slice(0, 10);
+}
+
 export function normalizeIngredientName(name: string): string {
   return name.trim().replace(/\s+/g, " ").toLowerCase();
 }
@@ -133,7 +144,7 @@ export function buildGroceryList(recipes: PlannedRecipe[], pantry: PantryInput[]
       let needed = ingredient.quantity * multiplier;
       for (let index = 0; index < pantry.length && needed > 0; index += 1) {
         const stock = pantry[index];
-        const expiryDate = stock.expiryDate instanceof Date ? stock.expiryDate.toISOString().slice(0, 10) : stock.expiryDate;
+        const expiryDate = normalizeDateOnly(stock.expiryDate);
         if (expiryDate && recipe.scheduledDate && expiryDate < recipe.scheduledDate) continue;
         if (normalizeIngredientName(stock.name) !== name || normalizeUnit(stock.unit) !== unit) continue;
         const stockBrand = normalizeBrand(stock.requiredBrand);

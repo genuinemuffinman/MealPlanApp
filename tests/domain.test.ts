@@ -8,6 +8,7 @@ import {
   validateRecipe,
   normalizeRecipeIngredient,
   validateStorePreferences,
+  normalizeDateOnly,
 } from "@/lib/domain";
 import { mapGroceryListRows } from "@/app/api/grocery-list/route";
 
@@ -28,6 +29,10 @@ describe("alpha domain rules", () => {
   it("generates exactly ten consecutive dates", () => {
     const dates = tenDates(new Date("2026-01-01T12:00:00Z"));
     expect(dates).toHaveLength(10); expect(dates[0]).toBe("2026-01-01"); expect(dates[9]).toBe("2026-01-10");
+  });
+  it("preserves the local calendar date for PostgreSQL Date-only values", () => {
+    const localMidnight = new Date(2026, 10, 15, 0, 0, 0, 0);
+    expect(normalizeDateOnly(localMidnight)).toBe("2026-11-15");
   });
 
   it("accepts supported store codes and rejects invalid store codes at the type boundary", () => {

@@ -11,6 +11,7 @@ import {
   type PlannedRecipe,
   type StoreCode,
   validateStorePreferences,
+  normalizeDateOnly,
 } from "@/lib/domain";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ export function mapGroceryListRows(rows: GroceryListRow[]): PlannedRecipe[] {
   const recipes = new Map<string, PlannedRecipe>();
   for (const row of rows) {
     if (!row.recipe_id || !row.recipe_name || row.recipe_servings == null || row.ingredient_name == null) continue;
-    const scheduledDate = row.plan_date instanceof Date ? row.plan_date.toISOString().slice(0, 10) : String(row.plan_date).slice(0, 10);
+    const scheduledDate = normalizeDateOnly(row.plan_date);
     const key = `${row.recipe_id}:${scheduledDate}`;
     const recipe = recipes.get(key) ?? { id: row.recipe_id, name: row.recipe_name, servings: numberValue(row.recipe_servings), scheduledDate, plannedServings: undefined, ingredients: [] };
     const ingredient: IngredientInput = { name: row.ingredient_name, quantity: numberValue(row.ingredient_quantity), unit: row.ingredient_unit ?? "", allowGeneric: row.allow_generic ?? true, requiredBrand: row.required_brand, defaultStore: row.default_store };
@@ -35,7 +36,7 @@ export function mapGroceryListRows(rows: GroceryListRow[]): PlannedRecipe[] {
 }
 type PantryRow = Pick<PantryInput, "name" | "unit" | "location" | "expiryDate"> & { quantity: number | string; allow_generic?: boolean | null; required_brand?: string | null };
 export function mapPantryRows(rows: PantryRow[]): PantryInput[] {
-  return rows.map(row => ({ name: row.name, quantity: numberValue(row.quantity), unit: row.unit, location: row.location, expiryDate: row.expiryDate instanceof Date ? row.expiryDate.toISOString().slice(0, 10) : row.expiryDate, allowGeneric: row.allow_generic ?? true, requiredBrand: row.required_brand ?? null }));
+  return rows.map(row => ({ name: row.name, quantity: numberValue(row.quantity), unit: row.unit, location: row.location, expiryDate: normalizeDateOnly(row.expiryDate), allowGeneric: row.allow_generic ?? true, requiredBrand: row.required_brand ?? null }));
 }
 export const stores = [...STORE_CODES, "UNASSIGNED"] as const;
 
