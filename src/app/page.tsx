@@ -129,7 +129,7 @@ function Settings({ defaults, saveDisabled, onSaveDefaults }: { defaults: Househ
     <div className="settings-grid">
       <div className="card"><p className="eyebrow">APPEARANCE</p><h3>Theme</h3><p className="muted">Choose how Mealplan looks on this device.</p><ThemeControl /></div>
       <div className="card"><p className="eyebrow">HOUSEHOLD DEFAULTS</p><h3>Store preferences</h3><p className="muted">Choose where each store category should be shopped.</p><label>Household fallback store<select aria-label="Household default store" value={draft.defaultStore ?? ""} onChange={e => setDraft({ defaultStore: (e.target.value || null) as StoreCode | null })}><option value="">No default</option>{STORES.map(option => <option key={option} value={option}>{storeLabel(option)}</option>)}</select></label><button className="primary" type="button" onClick={save} disabled={saveDisabled}>Save store defaults</button></div>
-      <div className="card"><p className="eyebrow">SUPPORT</p><h3>Ko-fi</h3><p className="muted">A Ko-fi support link will be available here in a future release.</p><span className="placeholder-badge">Coming soon</span></div>
+      <div className="card"><p className="eyebrow">SUPPORT</p><h3><a href="https://ko-fi.com/genuinemuffinman" target="_blank" rel="noopener noreferrer">Ko-fi</a></h3><p className="muted">A Ko-fi support link will be available here in a future release.</p><span className="placeholder-badge">Coming soon</span></div>
       <div className="card"><p className="eyebrow">ABOUT</p><h3>App information</h3><p className="muted">Version and app information will be shown here in a future release.</p><span className="placeholder-badge">Coming soon</span></div>
     </div>
   </section>;
