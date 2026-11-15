@@ -23,6 +23,13 @@ describe("settings page", () => {
     expect(support).toMatch(/<a className="primary support-button" href="https:\/\/ko-fi\.com\/genuinemuffinman" target="_blank" rel="noopener noreferrer">Buy me a coffee<\/a>/);
     expect(support).not.toMatch(/future release|Coming soon/);
   });
+
+  it("keeps the settings pane scrollable within the mobile viewport", () => {
+    const styles = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+    const pane = styles.slice(styles.indexOf(".settings-pane"), styles.indexOf(".support-button"));
+    expect(pane).toContain("max-height:calc(100dvh - 24px)");
+    expect(pane).toContain("overflow-y:auto");
+  });
 });
 
 describe("pantry generic preference", () => {
