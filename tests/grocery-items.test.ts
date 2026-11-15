@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { query } from "@/lib/db";
-import { normalizeManualGroceryItem } from "@/lib/domain";
+import { buildGroceryList, normalizeManualGroceryItem } from "@/lib/domain";
 
 
 describe("manual grocery items", () => {
@@ -136,6 +136,15 @@ describe("pantry controls", () => {
     expect(mapPantryRows([{ name: "Ground Beef", quantity: "1", unit: "lb", location: "FREEZER", expiryDate: new Date("2026-11-13T00:00:00Z"), allow_generic: false, required_brand: "  Acme  " }])).toEqual([
       { name: "Ground Beef", quantity: 1, unit: "lb", location: "FREEZER", expiryDate: "2026-11-13", allowGeneric: false, requiredBrand: "  Acme  " },
     ]);
+  });
+
+  it("keeps pantry stock with null or undefined expiry dates usable", () => {
+    const recipe = { id: "r", name: "Dinner", servings: 1, scheduledDate: "2026-11-15", ingredients: [{ name: "beans", quantity: 1, unit: "can" }] };
+    for (const expiryDate of [null, undefined]) {
+      const pantry = mapPantryRows([{ name: "beans", quantity: "1", unit: "can", location: "PANTRY", expiryDate }]);
+      expect(pantry[0].expiryDate).toBe("");
+      expect(buildGroceryList([recipe], pantry, {})).toEqual([]);
+    }
   });
 
   it("persists strict brands and defaults legacy-shaped submissions to generic", async () => {
