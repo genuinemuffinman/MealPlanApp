@@ -41,7 +41,7 @@ export default function Home() {
     setStoreDefaults(await response.json());
   }
   async function openSettings() {
-    setSettingsLoading(true); setSettingsError("");
+    setStoreDefaults(null); setSettingsLoading(true); setSettingsError("");
     try { await loadStoreDefaults(); setSettingsOpen(true); }
     catch (error) { setSettingsError(error instanceof Error ? error.message : "Could not load store defaults."); }
     finally { setSettingsLoading(false); }

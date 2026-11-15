@@ -34,6 +34,12 @@ describe("settings loading", () => {
     expect(page).toMatch(/disabled=\{saveDisabled\}/);
     expect(page).toMatch(/settingsLoading/);
   });
+
+  it("invalidates populated settings before a reload so failures cannot save stale defaults", () => {
+    expect(page).toMatch(/async function openSettings\(\) \{[\s\S]*?setStoreDefaults\(null\);[\s\S]*?await loadStoreDefaults\(\);[\s\S]*?catch \(error\)/);
+    expect(page).toMatch(/saveDisabled=\{storeDefaults === null \|\| settingsLoading\}/);
+    expect(page).toMatch(/catch \(error\) \{ setSettingsError\(error instanceof Error \? error\.message : "Could not load store defaults\."\); \}/);
+  });
 });
 
 describe("recipe disclosure markup", () => {
