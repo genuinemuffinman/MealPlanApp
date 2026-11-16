@@ -84,6 +84,20 @@ describe("PATCH /api/recipes/[id]", () => {
     expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["recipe-1", "SIDE"]);
   });
 
+  it("replaces an explicitly empty PATCH roles array with the entree default", async () => {
+    const clientQuery = vi.fn()
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: "recipe-1" }] })
+      .mockResolvedValue({ rowCount: 1, rows: [] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+    query.mockResolvedValue({ rows: [{ id: "recipe-1", roles: ["ENTREE"], tags: [], ingredients: [] }] });
+    const response = await PATCH(new Request("http://localhost/api/recipes/recipe-1", {
+      method: "PATCH", body: JSON.stringify({ name: "Soup", servings: 2, roles: [], ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }] }),
+    }), { params: Promise.resolve({ id: "recipe-1" }) });
+    expect(response.status).toBe(200);
+    expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["recipe-1", "ENTREE"]);
+    expect((await response.json()).roles).toEqual(["ENTREE"]);
+  });
+
   const validPayload = { name: "Soup", servings: 2, instructions: "", ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }] };
 
   it.each([
@@ -150,6 +164,16 @@ describe("recipe metadata API", () => {
     }));
     expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["generated-id", "ENTREE"]);
     expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["generated-id", "SIDE"]);
+  });
+
+  it("persists the entree default when roles is explicitly empty", async () => {
+    const clientQuery = vi.fn().mockResolvedValue({ rowCount: 1, rows: [] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+    const response = await POST(new Request("http://localhost/api/recipes", {
+      method: "POST", body: JSON.stringify({ name: "Soup", servings: 2, roles: [], ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }] }),
+    }));
+    expect(response.status).toBe(201);
+    expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["generated-id", "ENTREE"]);
   });
 
   it("lists tags and roles in the recipe aggregate", async () => {

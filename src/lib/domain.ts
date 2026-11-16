@@ -71,7 +71,7 @@ export function normalizeRecipeRoles(value?: unknown, legacyRole?: unknown): Rec
   if (!Array.isArray(value)) throw new Error("Recipe roles must be an array.");
   const roles = value.map(role => normalizeEnumValue(role, RECIPE_ROLES, "recipe role") as RecipeRole);
   if (new Set(roles).size !== roles.length) throw new Error("Duplicate recipe roles are not allowed.");
-  return roles;
+  return roles.length === 0 ? ["ENTREE"] : roles;
 }
 
 export function normalizeMealtimeTags(value?: unknown): MealtimeTag[] {

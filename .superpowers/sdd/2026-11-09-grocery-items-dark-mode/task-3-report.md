@@ -209,3 +209,44 @@ Outcome: **PASS** — 1 file, 26 tests passed. Existing Vitest Vite config ESM w
 - `git diff --check`: **PASS**.
 
 The existing Vitest Vite config ESM warning is non-blocking.
+
+## Correction: empty recipe roles preserve the Entrée invariant
+
+### Regression TDD
+
+Added regressions in `tests/domain.test.ts` and `tests/recipes-api.test.ts` covering explicit `roles: []` on the domain normalizer, POST, and PATCH. The API tests assert that persistence inserts `ENTREE` after replacing the role rows, rather than leaving a recipe without role metadata. Existing legacy singular `role` and canonical multi-role coverage remains unchanged.
+
+Canonical normalization is defined at the domain boundary: `normalizeRecipeRoles` accepts the canonical `roles` array, maps an omitted array to the legacy singular/default behavior, and maps an explicitly empty array to `["ENTREE"]`; valid non-empty arrays retain their order and values. API routes persist only this normalized result.
+
+RED command:
+
+```bash
+npm test -- --run tests/domain.test.ts tests/recipes-api.test.ts
+```
+
+Outcome: **FAIL (expected)** — 2 tests failed: the domain normalizer was not imported/defined for the new contract, and explicit empty POST roles produced no `recipe_roles` insert.
+
+GREEN command:
+
+```bash
+npm test -- --run tests/domain.test.ts tests/recipes-api.test.ts
+```
+
+Outcome: **PASS** — 2 files, 55 tests passed. The existing Vitest Vite config ESM warning remains.
+
+### Implementation
+
+- `normalizeRecipeRoles([])` now returns `["ENTREE"]`.
+- POST and PATCH inherit the canonical default through the shared domain normalizer, so replacement cannot delete all recipe roles.
+- Added API and direct domain regression coverage while preserving legacy singular and multi-role behavior.
+
+### Quality gates
+
+- `npm test -- --run tests/domain.test.ts tests/recipes-api.test.ts`: **PASS**, 55/55.
+- `npm test -- --run`: **PASS**, 8 files / 100 tests.
+- `npm run lint`: **PASS**.
+- `npx tsc --noEmit`: **PASS**.
+- `npm run build`: **PASS**.
+- `git diff --check`: **PASS**.
+
+The existing Vitest Vite config ESM warning is non-blocking.

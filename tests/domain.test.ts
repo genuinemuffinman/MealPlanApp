@@ -14,6 +14,7 @@ import {
   MEALTIME_TAGS,
   normalizeMealSlot,
   normalizeRecipeRole,
+  normalizeRecipeRoles,
   normalizeMealtimeTags,
   normalizeMealComponents,
 } from "@/lib/domain";
@@ -32,6 +33,10 @@ describe("alpha domain rules", () => {
     expect(normalizeRecipeRole()).toBe("ENTREE");
     expect(normalizeRecipeRole(" side ")).toBe("SIDE");
     expect(() => normalizeRecipeRole("SNACK" as never)).toThrow(/recipe role/i);
+  });
+
+  it("normalizes an explicitly empty recipe roles array to the entree default", () => {
+    expect(normalizeRecipeRoles([])).toEqual(["ENTREE"]);
   });
 
   it("normalizes empty, unique mealtime tags and rejects malformed values", () => {
