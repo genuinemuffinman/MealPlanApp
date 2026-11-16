@@ -14,6 +14,7 @@ import {
   normalizeDateOnly,
   normalizeMealSlot,
   normalizeRecipeRole,
+  comparePlannedRecipes,
 } from "@/lib/domain";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ export function mapGroceryListRows(rows: GroceryListRow[]): PlannedRecipe[] {
     const ingredient: IngredientInput = { name: row.ingredient_name, quantity: numberValue(row.ingredient_quantity), unit: row.ingredient_unit ?? "", allowGeneric: row.allow_generic ?? true, requiredBrand: row.required_brand, defaultStore: row.default_store };
     recipe.ingredients.push(ingredient); recipes.set(key, recipe);
   }
-  return [...recipes.values()].sort((a, b) => (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? "") || (a.mealSlot ?? "").localeCompare(b.mealSlot ?? "") || (a.componentPosition ?? 0) - (b.componentPosition ?? 0));
+  return [...recipes.values()].sort(comparePlannedRecipes);
 }
 type PantryRow = Pick<PantryInput, "name" | "unit" | "location" | "expiryDate"> & { quantity: number | string; allow_generic?: boolean | null; required_brand?: string | null };
 export function mapPantryRows(rows: PantryRow[]): PantryInput[] {
@@ -61,7 +62,7 @@ export async function getGroceryListResponse(runQuery: QueryExecutor = query, in
   )
   SELECT c.plan_date, c.meal_slot, c.component_type, c.component_position, r.id AS recipe_id, r.name AS recipe_name, r.servings AS recipe_servings, i.name AS ingredient_name, i.quantity AS ingredient_quantity, i.unit AS ingredient_unit, i.allow_generic, i.required_brand, i.default_store
   FROM components c JOIN recipes r ON r.id = c.recipe_id JOIN ingredients i ON i.recipe_id = r.id
-  WHERE r.household_id = 'default' ORDER BY c.plan_date, c.meal_slot, c.component_position, r.id, i.id`);
+  WHERE r.household_id = 'default' ORDER BY c.plan_date, CASE c.meal_slot WHEN 'BREAKFAST' THEN 0 WHEN 'LUNCH' THEN 1 WHEN 'DINNER' THEN 2 ELSE 3 END, CASE c.component_type WHEN 'ENTREE' THEN 0 ELSE 1 END, c.component_position, r.id, i.id`);
   const pantry = await runQuery<PantryRow>(`SELECT name, quantity, unit, location, expiry_date AS "expiryDate", allow_generic, required_brand FROM pantry_items WHERE household_id = 'default' ORDER BY id`);
   const preferences = await runQuery<{ defaults: unknown }>("SELECT defaults FROM household_store_preferences WHERE household_id = 'default'");
   const manual = await runQuery<{ id: string; name: string; quantity: number | string; unit: string; store: StoreCode | null; note: string; purchased: boolean }>("SELECT id, name, quantity, unit, store, note, purchased FROM grocery_list_items WHERE household_id = 'default' ORDER BY created_at, id");

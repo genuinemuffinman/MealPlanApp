@@ -5,8 +5,10 @@ export type HouseholdStorePreferences = { defaultStore: StoreCode | null };
 
 export const MEAL_SLOTS = ["BREAKFAST", "LUNCH", "DINNER"] as const;
 export type MealSlot = typeof MEAL_SLOTS[number];
+export const MEAL_SLOT_ORDER: Record<MealSlot, number> = { BREAKFAST: 0, LUNCH: 1, DINNER: 2 };
 export const RECIPE_ROLES = ["ENTREE", "SIDE"] as const;
 export type RecipeRole = typeof RECIPE_ROLES[number];
+export const RECIPE_ROLE_ORDER: Record<RecipeRole, number> = { ENTREE: 0, SIDE: 1 };
 export const MEALTIME_TAGS = MEAL_SLOTS;
 export type MealtimeTag = typeof MEALTIME_TAGS[number];
 export type MealComponent = { recipeId: string; role: RecipeRole; position: number };
@@ -194,14 +196,21 @@ function resolveStore(ingredient: IngredientInput, householdDefaults: HouseholdS
   return "UNASSIGNED";
 }
 
+export function comparePlannedRecipes(a: PlannedRecipe, b: PlannedRecipe): number {
+  const dateCompare = (a.scheduledDate ?? "9999-99-99").localeCompare(b.scheduledDate ?? "9999-99-99");
+  if (dateCompare) return dateCompare;
+  const slotCompare = MEAL_SLOT_ORDER[a.mealSlot ?? "DINNER"] - MEAL_SLOT_ORDER[b.mealSlot ?? "DINNER"];
+  if (slotCompare) return slotCompare;
+  const roleCompare = RECIPE_ROLE_ORDER[a.componentType ?? "ENTREE"] - RECIPE_ROLE_ORDER[b.componentType ?? "ENTREE"];
+  if (roleCompare) return roleCompare;
+  const positionCompare = (a.componentPosition ?? 0) - (b.componentPosition ?? 0);
+  return positionCompare || a.id.localeCompare(b.id);
+}
+
 export function buildGroceryList(recipes: PlannedRecipe[], pantry: PantryInput[], householdDefaults: HouseholdStorePreferences | Partial<Record<StoreCode, StoreCode | null>>): GroceryItem[] {
   const aggregated = new Map<string, GeneratedGroceryItem>();
   const remainingPantry = pantry.map(stock => Math.max(0, stock.quantity));
-  const slotOrder: Record<MealSlot, number> = { BREAKFAST: 0, LUNCH: 1, DINNER: 2 };
-  const orderedRecipes = [...recipes].sort((a, b) =>
-    (a.scheduledDate ?? "9999-99-99").localeCompare(b.scheduledDate ?? "9999-99-99") ||
-    (slotOrder[a.mealSlot ?? "DINNER"] - slotOrder[b.mealSlot ?? "DINNER"]) ||
-    ((a.componentPosition ?? 0) - (b.componentPosition ?? 0)) || a.id.localeCompare(b.id));
+  const orderedRecipes = [...recipes].sort(comparePlannedRecipes);
   for (const recipe of orderedRecipes) {
     const multiplier = recipe.plannedServings === undefined ? 1 : recipe.plannedServings / recipe.servings;
     for (const ingredient of recipe.ingredients) {

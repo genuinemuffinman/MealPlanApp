@@ -179,7 +179,48 @@ describe("alpha domain rules", () => {
     expect(mapped).toEqual([{ id: "r1", name: "Chili", servings: 2, plannedServings: undefined, scheduledDate: "2026-01-01", ingredients: [{ name: "Beans", quantity: 2, unit: "cans", allowGeneric: true, requiredBrand: null, defaultStore: null }] }]);
   });
 
-  it("maps every entrée and side component without collapsing repeated slots", async () => {
+  it("orders entrée before side when IDs sort in the opposite direction", () => {
+    const recipes = [
+      { id: "a-side", name: "Side", servings: 1, scheduledDate: "2026-01-01", mealSlot: "BREAKFAST" as const, componentType: "SIDE" as const, componentPosition: 0, ingredients: [{ name: "beans", quantity: 1, unit: "can" }] },
+      { id: "z-entree", name: "Entrée", servings: 1, scheduledDate: "2026-01-01", mealSlot: "BREAKFAST" as const, componentType: "ENTREE" as const, componentPosition: 0, ingredients: [{ name: "beans", quantity: 1, unit: "can" }] },
+    ];
+    expect(buildGroceryList(recipes, [{ name: "beans", quantity: 1, unit: "can", location: "PANTRY" }], {})).toMatchObject([
+      { name: "beans", quantity: 1, recipeNames: ["Side"] },
+    ]);
+  });
+
+  it("uses canonical slot and role order when mapping rows", () => {
+    const mapped = mapGroceryListRows([
+      { plan_date: "2026-01-01", meal_slot: "DINNER", component_type: "SIDE", component_position: 0, recipe_id: "a-side", recipe_name: "Side", recipe_servings: 1, ingredient_name: "beans", ingredient_quantity: 1, ingredient_unit: "can", allow_generic: true, required_brand: null, default_store: null },
+      { plan_date: "2026-01-01", meal_slot: "LUNCH", component_type: "ENTREE", component_position: 0, recipe_id: "z-lunch", recipe_name: "Lunch", recipe_servings: 1, ingredient_name: "beans", ingredient_quantity: 1, ingredient_unit: "can", allow_generic: true, required_brand: null, default_store: null },
+      { plan_date: "2026-01-01", meal_slot: "DINNER", component_type: "ENTREE", component_position: 0, recipe_id: "z-dinner", recipe_name: "Dinner", recipe_servings: 1, ingredient_name: "beans", ingredient_quantity: 1, ingredient_unit: "can", allow_generic: true, required_brand: null, default_store: null },
+    ]);
+    expect(mapped.map(recipe => recipe.name)).toEqual(["Lunch", "Dinner", "Side"]);
+  });
+
+  it("allocates same-day component demand by role while respecting expiry, brand, and store", () => {
+    const recipes = [
+      { id: "a-side", name: "Side", servings: 1, scheduledDate: "2026-01-02", mealSlot: "LUNCH" as const, componentType: "SIDE" as const, componentPosition: 0, ingredients: [{ name: "milk", quantity: 1, unit: "carton", allowGeneric: false, requiredBrand: "Acme", defaultStore: "ALDI" as const }] },
+      { id: "z-entree", name: "Entrée", servings: 1, scheduledDate: "2026-01-02", mealSlot: "LUNCH" as const, componentType: "ENTREE" as const, componentPosition: 0, ingredients: [{ name: "milk", quantity: 1, unit: "carton", allowGeneric: false, requiredBrand: "Acme", defaultStore: "KROGER" as const }] },
+    ];
+    const pantry = [
+      { name: "milk", quantity: 1, unit: "carton", location: "FRIDGE", expiryDate: "2026-01-01", requiredBrand: "Acme" },
+      { name: "milk", quantity: 1, unit: "carton", location: "FRIDGE", expiryDate: "2026-01-02", requiredBrand: "Acme" },
+    ];
+    expect(buildGroceryList(recipes, pantry, {})).toEqual([
+      expect.objectContaining({ quantity: 1, store: "ALDI", recipeNames: ["Side"] }),
+    ]);
+  });
+
+  it("keeps empty component input empty and supports repeated side positions", () => {
+    expect(buildGroceryList([], [], {})).toEqual([]);
+    expect(buildGroceryList([
+      { id: "side-a", name: "A", servings: 1, mealSlot: "DINNER", componentType: "SIDE", componentPosition: 0, ingredients: [{ name: "salt", quantity: 1, unit: "tsp" }] },
+      { id: "side-b", name: "B", servings: 1, mealSlot: "DINNER", componentType: "SIDE", componentPosition: 1, ingredients: [{ name: "pepper", quantity: 1, unit: "tsp" }] },
+    ], [], {})).toHaveLength(2);
+  });
+
+  it("keeps every entrée and side component without collapsing repeated slots", async () => {
     const { mapGroceryListRows } = await import("@/app/api/grocery-list/route");
     const rows = [
       { plan_date: "2026-01-01", meal_slot: "BREAKFAST" as const, component_type: "ENTREE" as const, component_position: 0, recipe_id: "r1", recipe_name: "Oats", recipe_servings: 1, ingredient_name: "oats", ingredient_quantity: 1, ingredient_unit: "cup", allow_generic: true, required_brand: null, default_store: null },

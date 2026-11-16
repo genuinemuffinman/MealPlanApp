@@ -27,3 +27,14 @@
 ## Concerns
 - Vitest prints an existing Vite config-loader deprecation warning; tests still pass.
 - No unrelated files were changed.
+
+## Correction evidence
+- Root cause: mapping used lexicographic slot order and both mapping/allocation omitted component role, allowing a side with a lexicographically earlier recipe ID to consume finite pantry stock before the entrée.
+- RED: `npm test -- --run tests/domain.test.ts -t "orders entrée before side"` — FAIL; expected residual `recipeNames: ["Side"]`, received `["Entrée"]`.
+- GREEN focused: `npm test -- --run tests/domain.test.ts` — PASS, 32 tests.
+- Added regressions for canonical slot/role mapping, entrée-before-side pantry allocation with opposite-sorting IDs, empty component input, repeated side positions, same-day/expired multi-component allocation, and component brand/store constraints.
+- Shared `MEAL_SLOT_ORDER`, `RECIPE_ROLE_ORDER`, and `comparePlannedRecipes` now drive both API mapping and domain allocation; SQL ordering matches the same canonical sequence.
+- Full: `npm test -- --run` — PASS, 115 tests.
+- Lint: `npm run lint` — PASS.
+- Build/typecheck: `npm run build` — PASS.
+- Diff check: `git diff --check` — PASS.
