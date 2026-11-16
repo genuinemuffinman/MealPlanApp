@@ -204,15 +204,18 @@ describe("DELETE /api/recipes/[id]", () => {
     withTransaction.mockReset();
   });
 
-  it("detaches side assignments before deleting a referenced recipe without deleting meal data", async () => {
-    const clientQuery = vi.fn().mockResolvedValue({ rowCount: 1, rows: [] });
+  it("confirms the default-household recipe before detaching side assignments", async () => {
+    const clientQuery = vi.fn()
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: "side-recipe" }] })
+      .mockResolvedValue({ rowCount: 1, rows: [] });
     withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
 
     const response = await DELETE(new Request("http://localhost/api/recipes/side-recipe", { method: "DELETE" }), { params: Promise.resolve({ id: "side-recipe" }) });
 
     expect(response.status).toBe(204);
-    expect(clientQuery).toHaveBeenNthCalledWith(1, "DELETE FROM meal_sides WHERE recipe_id = $1", ["side-recipe"]);
-    expect(clientQuery).toHaveBeenNthCalledWith(2, "DELETE FROM recipes WHERE id = $1 AND household_id = 'default'", ["side-recipe"]);
+    expect(clientQuery).toHaveBeenNthCalledWith(1, "SELECT id FROM recipes WHERE id = $1 AND household_id = 'default'", ["side-recipe"]);
+    expect(clientQuery).toHaveBeenNthCalledWith(2, "DELETE FROM meal_sides WHERE recipe_id = $1", ["side-recipe"]);
+    expect(clientQuery).toHaveBeenNthCalledWith(3, "DELETE FROM recipes WHERE id = $1 AND household_id = 'default'", ["side-recipe"]);
     expect(clientQuery).not.toHaveBeenCalledWith(expect.stringContaining("DELETE FROM meal_assignments"), expect.anything());
     expect(clientQuery).not.toHaveBeenCalledWith(expect.stringContaining("DELETE FROM meal_plan_entries"), expect.anything());
   });
@@ -238,6 +241,19 @@ describe("DELETE /api/recipes/[id]", () => {
 
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "Recipe not found." });
-    expect(clientQuery).toHaveBeenCalledWith("DELETE FROM recipes WHERE id = $1 AND household_id = 'default'", ["missing"]);
+    expect(clientQuery).toHaveBeenCalledWith("SELECT id FROM recipes WHERE id = $1 AND household_id = 'default'", ["missing"]);
+    expect(clientQuery).not.toHaveBeenCalledWith("DELETE FROM meal_sides WHERE recipe_id = $1", ["missing"]);
+    expect(clientQuery).not.toHaveBeenCalledWith("DELETE FROM recipes WHERE id = $1 AND household_id = 'default'", ["missing"]);
+  });
+
+  it("returns 404 for a non-default recipe without detaching its side assignments", async () => {
+    const clientQuery = vi.fn().mockResolvedValue({ rowCount: 0, rows: [] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+
+    const response = await DELETE(new Request("http://localhost/api/recipes/other-household-recipe", { method: "DELETE" }), { params: Promise.resolve({ id: "other-household-recipe" }) });
+
+    expect(response.status).toBe(404);
+    expect(clientQuery).toHaveBeenCalledTimes(1);
+    expect(clientQuery).toHaveBeenCalledWith("SELECT id FROM recipes WHERE id = $1 AND household_id = 'default'", ["other-household-recipe"]);
   });
 });
