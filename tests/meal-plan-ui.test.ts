@@ -9,7 +9,7 @@ describe("day meal editor UI contract", () => {
     expect(mealPlanSource).toContain("MEAL_SLOTS");
     expect(mealPlanSource).toContain('slot[0] + slot.slice(1).toLowerCase()');
     expect(mealPlanSource).toContain('Set meals');
-    expect(mealPlanSource).toContain('aria-label="Entrée"');
+    expect(mealPlanSource).toContain('aria-label={`${slot} entrée`}');
     expect(mealPlanSource).toContain('Add another side');
     expect(mealPlanSource).toContain('Remove side');
     expect(mealPlanSource).toContain('Recommended for');
@@ -23,6 +23,22 @@ describe("day meal editor UI contract", () => {
     expect(mealPlanSource).toContain('onClick={closeEditor}');
     expect(mealPlanSource).toContain('event.key === "Escape"');
     expect(mealPlanSource).toContain('event.target === event.currentTarget');
+  });
+
+  it("keeps every recipe available while using metadata only for recommendations", () => {
+    expect(mealPlanSource).toContain("const recipeOptions = () => recipes.map");
+    expect(mealPlanSource).not.toContain("recipes.filter(recipe => recipe.roles");
+    expect(mealPlanSource).toContain("recommendations are hints; all recipes remain available");
+  });
+
+  it("manages dialog focus and prevents duplicate saves", () => {
+    expect(mealPlanSource).toContain("const editorTriggerRef = useRef<HTMLButtonElement | null>(null)");
+    expect(mealPlanSource).toContain("const dialogRef = useRef<HTMLDivElement | null>(null)");
+    expect(mealPlanSource).toContain('event.key !== "Tab"');
+    expect(mealPlanSource).toContain("dialogRef.current?.focus");
+    expect(mealPlanSource).toContain("editorTriggerRef.current?.focus");
+    expect(mealPlanSource).toContain("savingRef.current) return");
+    expect(mealPlanSource).toContain("aria-label={`${slot} entrée`}");
   });
 
   it("saves the complete day and refreshes meal-plan plus grocery data", () => {
