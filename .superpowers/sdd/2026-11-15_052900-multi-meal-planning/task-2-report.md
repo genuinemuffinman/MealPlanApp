@@ -29,4 +29,4 @@
 - No destructive operation is used by the migration; legacy rows remain available for compatibility.
 
 Implementation commit: `d5c434c6b2664cad9fce8ba6945b8511adc9bdbd`
-Report commit: pending
+Report commit: `b5a059062460d59dd635bf60fa1fd4a67c95bd89` (this hash contains the report; the final hash below only records the commit-hash annotation)
