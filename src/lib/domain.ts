@@ -3,6 +3,14 @@ export type StoreCode = typeof STORE_CODES[number];
 export type StoreAssignment = StoreCode | "UNASSIGNED";
 export type HouseholdStorePreferences = { defaultStore: StoreCode | null };
 
+export const MEAL_SLOTS = ["BREAKFAST", "LUNCH", "DINNER"] as const;
+export type MealSlot = typeof MEAL_SLOTS[number];
+export const RECIPE_ROLES = ["ENTREE", "SIDE"] as const;
+export type RecipeRole = typeof RECIPE_ROLES[number];
+export const MEALTIME_TAGS = MEAL_SLOTS;
+export type MealtimeTag = typeof MEALTIME_TAGS[number];
+export type MealComponent = { recipeId: string; role: RecipeRole; position: number };
+
 export type IngredientInput = {
   name: string;
   quantity: number;
@@ -38,6 +46,53 @@ export type ManualGroceryItem = {
   source: "manual";
 };
 export type GroceryItem = GeneratedGroceryItem | ManualGroceryItem;
+
+function normalizeEnumValue(value: unknown, values: readonly string[], label: string, fallback?: string): string {
+  if (value == null || value === "") {
+    if (fallback !== undefined) return fallback;
+    throw new Error(`${label} is required.`);
+  }
+  if (typeof value !== "string") throw new Error(`Invalid ${label}: ${String(value)}`);
+  const normalized = value.trim().toUpperCase();
+  if (!values.includes(normalized)) throw new Error(`Invalid ${label}: ${String(value)}`);
+  return normalized;
+}
+
+export function normalizeMealSlot(value: unknown): MealSlot {
+  return normalizeEnumValue(value, MEAL_SLOTS, "meal slot") as MealSlot;
+}
+
+export function normalizeRecipeRole(value?: unknown): RecipeRole {
+  return normalizeEnumValue(value, RECIPE_ROLES, "recipe role", "ENTREE") as RecipeRole;
+}
+
+export function normalizeMealtimeTags(value?: unknown): MealtimeTag[] {
+  if (value == null) return [];
+  if (!Array.isArray(value)) throw new Error("Mealtime tags must be an array.");
+  return Array.from(new Set(value.map(tag => normalizeEnumValue(tag, MEALTIME_TAGS, "mealtime tag") as MealtimeTag)));
+}
+
+export function normalizeMealComponents(value: unknown): MealComponent[] {
+  if (!Array.isArray(value)) throw new Error("Meal components must be an array.");
+  const sideRecipeIds = new Set<string>();
+  return value.map((component, position) => {
+    if (!component || typeof component !== "object" || Array.isArray(component)) {
+      throw new Error("Meal component must be an object.");
+    }
+    const input = component as Record<string, unknown>;
+    if (typeof input.recipeId !== "string" || !input.recipeId.trim()) throw new Error("Meal component recipe ID is required.");
+    if (input.position !== undefined && (!Number.isInteger(input.position) || (input.position as number) < 0)) {
+      throw new Error("Meal component position must be a non-negative integer.");
+    }
+    const recipeId = input.recipeId.trim();
+    const role = normalizeRecipeRole(input.role);
+    if (role === "SIDE") {
+      if (sideRecipeIds.has(recipeId)) throw new Error("Duplicate side recipe IDs are not allowed.");
+      sideRecipeIds.add(recipeId);
+    }
+    return { recipeId, role, position };
+  });
+}
 
 export function normalizeDateOnly(value: Date | string | null | undefined): string {
   if (value == null) return "";

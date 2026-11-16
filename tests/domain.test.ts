@@ -9,10 +9,52 @@ import {
   normalizeRecipeIngredient,
   validateStorePreferences,
   normalizeDateOnly,
+  MEAL_SLOTS,
+  RECIPE_ROLES,
+  MEALTIME_TAGS,
+  normalizeMealSlot,
+  normalizeRecipeRole,
+  normalizeMealtimeTags,
+  normalizeMealComponents,
 } from "@/lib/domain";
 import { mapGroceryListRows } from "@/app/api/grocery-list/route";
 
 describe("alpha domain rules", () => {
+  it("normalizes fixed meal slots and rejects invalid runtime values", () => {
+    expect(MEAL_SLOTS).toEqual(["BREAKFAST", "LUNCH", "DINNER"]);
+    expect(normalizeMealSlot(" lunch ")).toBe("LUNCH");
+    expect(() => normalizeMealSlot("BRUNCH" as never)).toThrow(/meal slot/i);
+    expect(() => normalizeMealSlot(null as never)).toThrow(/meal slot/i);
+  });
+
+  it("normalizes recipe roles with an entree default", () => {
+    expect(RECIPE_ROLES).toEqual(["ENTREE", "SIDE"]);
+    expect(normalizeRecipeRole()).toBe("ENTREE");
+    expect(normalizeRecipeRole(" side ")).toBe("SIDE");
+    expect(() => normalizeRecipeRole("SNACK" as never)).toThrow(/recipe role/i);
+  });
+
+  it("normalizes empty, unique mealtime tags and rejects malformed values", () => {
+    expect(MEALTIME_TAGS).toEqual(MEAL_SLOTS);
+    expect(normalizeMealtimeTags()).toEqual([]);
+    expect(normalizeMealtimeTags(["breakfast", " BREAKFAST ", "DINNER"])).toEqual(["BREAKFAST", "DINNER"]);
+    expect(() => normalizeMealtimeTags(["BRUNCH"] as never)).toThrow(/mealtime/i);
+    expect(() => normalizeMealtimeTags("DINNER" as never)).toThrow(/mealtime/i);
+  });
+
+  it("defaults component roles and preserves ordered side components", () => {
+    expect(normalizeMealComponents([
+      { recipeId: "entree" },
+      { recipeId: "side-b", role: "side" },
+      { recipeId: "side-a", role: "SIDE" },
+    ])).toEqual([
+      { recipeId: "entree", role: "ENTREE", position: 0 },
+      { recipeId: "side-b", role: "SIDE", position: 1 },
+      { recipeId: "side-a", role: "SIDE", position: 2 },
+    ]);
+    expect(() => normalizeMealComponents([{ recipeId: 42 }] as never)).toThrow(/recipe id/i);
+    expect(() => normalizeMealComponents([{ recipeId: "a", role: "SIDE", position: "x" }] as never)).toThrow(/position/i);
+  });
   it("requires a recipe name and ingredient", () => {
     expect(Object.keys(validateRecipe({ name: "", servings: 0, instructions: "", ingredients: [] })).length).toBeGreaterThan(0);
     expect(Object.keys(validateRecipe({ name: "Soup", servings: 4, instructions: "", ingredients: [{ name: "salt", quantity: 1, unit: "tsp" }] }))).toHaveLength(0);
