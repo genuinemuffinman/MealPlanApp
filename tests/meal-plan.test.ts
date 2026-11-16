@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { query } = vi.hoisted(() => ({ query: vi.fn() }));
-vi.mock("@/lib/db", () => ({ query, newId: vi.fn() }));
+const { query, withTransaction, newId } = vi.hoisted(() => ({ query: vi.fn(), withTransaction: vi.fn(), newId: vi.fn(() => "assignment-id") }));
+vi.mock("@/lib/db", () => ({ query, withTransaction, newId }));
 vi.mock("@/lib/domain", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/domain")>()),
   tenDates: () => ["2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24"],
@@ -16,6 +16,8 @@ describe("meal plan date mapping", () => {
 
   beforeEach(() => {
     query.mockReset();
+    withTransaction.mockReset();
+    newId.mockReset().mockReturnValue("assignment-id");
     process.env.TZ = "Pacific/Auckland";
   });
 
@@ -38,7 +40,26 @@ describe("meal plan date mapping", () => {
     expect(query.mock.calls[0][0]).not.toContain("FROM meal_plan_entries");
   });
 
-  it("writes Dinner assignments without mutating the preserved legacy table", async () => {
+  it("writes all fixed slots and ordered sides in one transaction", async () => {
+    query.mockResolvedValue({ rows: [{ id: "breakfast" }, { id: "lunch" }, { id: "dinner" }, { id: "side-1" }, { id: "side-2" }, { id: "side-3" }], rowCount: 6 });
+    const clientQuery = vi.fn().mockResolvedValue({ rows: [], rowCount: 1 });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+    const response = await POST(new Request("http://localhost", { method: "POST", body: JSON.stringify({
+      date: "2026-11-15",
+      meals: {
+        BREAKFAST: { entreeRecipeId: "breakfast", sideRecipeIds: ["side-1", "side-2"] },
+        LUNCH: { entreeRecipeId: null, sideRecipeIds: [] },
+        DINNER: { entreeRecipeId: "dinner", sideRecipeIds: ["side-3"] },
+      },
+    }) }));
+    expect(response.status).toBe(200);
+    expect(withTransaction).toHaveBeenCalled();
+    expect(clientQuery).toHaveBeenCalledWith(expect.stringContaining("meal_assignments"), expect.any(Array));
+    expect(clientQuery).toHaveBeenCalledWith("DELETE FROM meal_sides WHERE meal_assignment_id = $1", expect.any(Array));
+    expect(clientQuery).toHaveBeenCalledWith(expect.stringContaining("INSERT INTO meal_sides"), [expect.any(String), 0, "side-1"]);
+  });
+
+  it("keeps Dinner compatibility without writing the legacy table", async () => {
     query
       .mockResolvedValueOnce({ rows: [{ id: "recipe-1" }], rowCount: 1 })
       .mockResolvedValueOnce({ rows: [] });
