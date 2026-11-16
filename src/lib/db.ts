@@ -129,10 +129,13 @@ async function ensureSchema() {
         CREATE TABLE IF NOT EXISTS meal_sides (
           meal_assignment_id TEXT NOT NULL REFERENCES meal_assignments(id) ON DELETE CASCADE,
           position INTEGER NOT NULL CHECK (position >= 0),
-          recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE RESTRICT,
+          recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL,
           PRIMARY KEY (meal_assignment_id, position),
           UNIQUE (meal_assignment_id, recipe_id)
         );
+        ALTER TABLE meal_sides ALTER COLUMN recipe_id DROP NOT NULL;
+        ALTER TABLE meal_sides DROP CONSTRAINT IF EXISTS meal_sides_recipe_id_fkey;
+        ALTER TABLE meal_sides ADD CONSTRAINT meal_sides_recipe_id_fkey FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE SET NULL;
         CREATE INDEX IF NOT EXISTS meal_sides_recipe_idx ON meal_sides(recipe_id);
         CREATE TABLE IF NOT EXISTS grocery_list_items (
           id TEXT PRIMARY KEY,

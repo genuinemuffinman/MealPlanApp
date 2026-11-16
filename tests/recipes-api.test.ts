@@ -214,7 +214,7 @@ describe("DELETE /api/recipes/[id]", () => {
 
     expect(response.status).toBe(204);
     expect(clientQuery).toHaveBeenNthCalledWith(1, "SELECT id FROM recipes WHERE id = $1 AND household_id = 'default'", ["side-recipe"]);
-    expect(clientQuery).toHaveBeenNthCalledWith(2, "DELETE FROM meal_sides WHERE recipe_id = $1", ["side-recipe"]);
+    expect(clientQuery).toHaveBeenNthCalledWith(2, "DELETE FROM meal_sides s WHERE s.recipe_id = $1 AND EXISTS (SELECT 1 FROM meal_assignments a WHERE a.id = s.meal_assignment_id AND a.household_id = 'default')", ["side-recipe"]);
     expect(clientQuery).toHaveBeenNthCalledWith(3, "DELETE FROM recipes WHERE id = $1 AND household_id = 'default'", ["side-recipe"]);
     expect(clientQuery).not.toHaveBeenCalledWith(expect.stringContaining("DELETE FROM meal_assignments"), expect.anything());
     expect(clientQuery).not.toHaveBeenCalledWith(expect.stringContaining("DELETE FROM meal_plan_entries"), expect.anything());

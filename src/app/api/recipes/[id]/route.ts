@@ -11,7 +11,7 @@ export async function DELETE(_request: Request, { params }: RecipeRouteContext) 
   const deleted = await withTransaction(async (client) => {
     const recipe = await client.query("SELECT id FROM recipes WHERE id = $1 AND household_id = 'default'", [id]);
     if (!recipe.rowCount) return false;
-    await client.query("DELETE FROM meal_sides WHERE recipe_id = $1", [id]);
+    await client.query("DELETE FROM meal_sides s WHERE s.recipe_id = $1 AND EXISTS (SELECT 1 FROM meal_assignments a WHERE a.id = s.meal_assignment_id AND a.household_id = 'default')", [id]);
     const result = await client.query("DELETE FROM recipes WHERE id = $1 AND household_id = 'default'", [id]);
     return Boolean(result.rowCount);
   });
