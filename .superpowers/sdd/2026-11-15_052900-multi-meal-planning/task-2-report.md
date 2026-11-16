@@ -10,8 +10,15 @@
 - RED: `npm test -- --run tests/db-isolation.test.ts tests/meal-plan.test.ts` failed before implementation because `@/lib/migrations` did not exist.
 - GREEN focused: same command passed, 2 files / 9 tests.
 
+## Correction pass evidence
+- RED: `npm test -- --run tests/meal-plan.test.ts` failed because Meal Plan still queried `meal_plan_entries` and wrote legacy rows.
+- GREEN focused: `npm test -- --run tests/meal-plan.test.ts` — passed, 1 file / 5 tests.
+- Migration regression: `npm test -- --run tests/db-isolation.test.ts` — passed, 1 file / 5 tests; known recipes are asserted to have exactly one `ENTREE`, migration is rerun, collision handling preserves `legacy_entry_id`, and cleanup is in `finally`.
+- Canonical compatibility: Meal Plan GET/POST and Grocery List reads now use `meal_assignments` filtered to `DINNER`; legacy rows remain untouched.
+- Migration safety: `legacy_entry_id` and a partial unique index preserve source identity; colliding assignment IDs receive deterministic `legacy-` IDs. Backfill uses explicit `BEGIN`/`COMMIT`/`ROLLBACK` on a transaction-scoped client.
+
 ## Verification
-- Full tests: `npm test -- --run` — passed, 8 files / 82 tests.
+- Full tests: `npm test -- --run` — passed, 8 files / 84 tests.
 - Lint: `npm run lint` — passed.
 - TypeScript: `npx tsc --noEmit` — passed (tool threat-intelligence lookup emitted an environment warning only).
 - Build: `npm run build` — passed.
@@ -19,14 +26,17 @@
 - Isolation regression verified `current_schema()` and leading `search_path` are `mealplan_test`; destructive reset targets the isolated schema and public fixture comparison remains unchanged.
 
 ## Files
+- `src/app/api/grocery-list/route.ts`
+- `src/app/api/meal-plan/route.ts`
 - `src/lib/db.ts`
 - `src/lib/migrations.ts`
 - `tests/db-isolation.test.ts`
+- `tests/grocery-items.test.ts`
 - `tests/meal-plan.test.ts`
 
 ## Concerns
 - Vitest/Vite emits an existing config-loader deprecation warning during tests.
 - No destructive operation is used by the migration; legacy rows remain available for compatibility.
 
-Implementation commit: `d5c434c6b2664cad9fce8ba6945b8511adc9bdbd`
+Implementation commit: `d5c434c6b2664cadf9ce8ba6945b8511adc9bdbd`
 Report commit: `b5a059062460d59dd635bf60fa1fd4a67c95bd89` (this hash contains the report; the final hash below only records the commit-hash annotation)

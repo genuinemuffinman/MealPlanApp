@@ -28,14 +28,14 @@ const rawPatchRequest = (body: string) => new Request("http://localhost/api", { 
 async function addGeneratedItem(name = "Milk") {
   await query("INSERT INTO recipes (id, name, servings) VALUES ($1, $2, 1)", ["recipe-1", "Recipe"]);
   await query("INSERT INTO ingredients (id, recipe_id, name, quantity, unit) VALUES ($1, 'recipe-1', $2, 1, 'carton')", ["ingredient-1", name]);
-  await query("INSERT INTO meal_plan_entries (id, plan_date, recipe_id) VALUES ('entry-1', CURRENT_DATE, 'recipe-1')");
+  await query("INSERT INTO meal_assignments (id, plan_date, meal_slot, entree_recipe_id) VALUES ('entry-1', CURRENT_DATE, 'DINNER', 'recipe-1')");
   const list = await getList();
   return (await list.json()).items.find((item: { source: string }) => item.source === "generated") as { key: string };
 }
 
 describe("grocery persistence API", () => {
   beforeEach(async () => {
-    await query("TRUNCATE grocery_item_states, grocery_list_items, meal_plan_entries, ingredients, recipes, pantry_items, household_store_preferences CASCADE");
+    await query("TRUNCATE grocery_item_states, grocery_list_items, meal_assignments, meal_plan_entries, ingredients, recipes, pantry_items, household_store_preferences CASCADE");
   });
 
   it("creates a manual item and reads it after reload", async () => {
@@ -120,7 +120,7 @@ describe("grocery persistence API", () => {
   it("removes a cleared generated state when its key is absent from the fresh calculation", async () => {
     const generated = await addGeneratedItem("Apples");
     await query("INSERT INTO grocery_item_states (item_key, purchased, cleared) VALUES ($1, true, true)", [generated.key]);
-    await query("DELETE FROM meal_plan_entries");
+    await query("DELETE FROM meal_assignments");
     const response = await regenerate();
     expect(response.status).toBe(200);
     expect((await query("SELECT item_key FROM grocery_item_states WHERE item_key=$1", [generated.key])).rowCount).toBe(0);

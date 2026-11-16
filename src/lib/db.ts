@@ -116,12 +116,15 @@ async function ensureSchema() {
         CREATE INDEX IF NOT EXISTS recipe_roles_role_idx ON recipe_roles(role);
         CREATE TABLE IF NOT EXISTS meal_assignments (
           id TEXT PRIMARY KEY,
+          legacy_entry_id TEXT,
           household_id TEXT NOT NULL DEFAULT 'default',
           plan_date DATE NOT NULL,
           meal_slot TEXT NOT NULL CHECK (meal_slot IN ('BREAKFAST', 'LUNCH', 'DINNER')),
           entree_recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL,
           UNIQUE (household_id, plan_date, meal_slot)
         );
+        ALTER TABLE meal_assignments ADD COLUMN IF NOT EXISTS legacy_entry_id TEXT;
+        CREATE UNIQUE INDEX IF NOT EXISTS meal_assignments_legacy_entry_idx ON meal_assignments(household_id, legacy_entry_id) WHERE legacy_entry_id IS NOT NULL;
         CREATE INDEX IF NOT EXISTS meal_assignments_date_idx ON meal_assignments(household_id, plan_date);
         CREATE TABLE IF NOT EXISTS meal_sides (
           meal_assignment_id TEXT NOT NULL REFERENCES meal_assignments(id) ON DELETE CASCADE,
@@ -153,7 +156,12 @@ async function ensureSchema() {
         );
         ALTER TABLE grocery_item_states ADD COLUMN IF NOT EXISTS cleared BOOLEAN NOT NULL DEFAULT FALSE;
       `);
-      await runMultiMealDataMigrations(pool.query.bind(pool));
+      const migrationClient = await pool.connect();
+      try {
+        await runMultiMealDataMigrations(migrationClient.query.bind(migrationClient));
+      } finally {
+        migrationClient.release();
+      }
     })().catch((error) => { schemaReady = undefined; throw error; });
   }
   return schemaReady;

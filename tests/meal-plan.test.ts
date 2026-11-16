@@ -7,7 +7,7 @@ vi.mock("@/lib/domain", async (importOriginal) => ({
   tenDates: () => ["2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24"],
 }));
 
-import { GET } from "@/app/api/meal-plan/route";
+import { GET, POST } from "@/app/api/meal-plan/route";
 import { runMultiMealDataMigrations } from "@/lib/migrations";
 import { MEAL_SLOTS, normalizeMealComponents, normalizeMealSlot } from "@/lib/domain";
 
@@ -33,6 +33,22 @@ describe("meal plan date mapping", () => {
     const entries = await response.json();
 
     expect(entries[0]).toMatchObject({ date: "2026-11-15", recipeId: "recipe-1", recipeName: "Soup" });
+    expect(query.mock.calls[0][0]).toContain("meal_assignments");
+    expect(query.mock.calls[0][0]).toContain("'DINNER'");
+    expect(query.mock.calls[0][0]).not.toContain("FROM meal_plan_entries");
+  });
+
+  it("writes Dinner assignments without mutating the preserved legacy table", async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ id: "recipe-1" }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [] });
+    const response = await POST(new Request("http://localhost", {
+      method: "POST",
+      body: JSON.stringify({ date: "2026-11-15", recipeId: "recipe-1" }),
+    }));
+    expect(response.status).toBe(200);
+    expect(query.mock.calls[1][0]).toContain("meal_assignments");
+    expect(query.mock.calls[1][0]).not.toContain("meal_plan_entries");
   });
 
   it("keeps meal-plan slots fixed and preserves ordered component positions", () => {
@@ -62,12 +78,14 @@ describe("meal plan date mapping", () => {
 
   it("defines an additive, idempotent Dinner migration for legacy rows", async () => {
     await runMultiMealDataMigrations(query);
-    const migrationSql = query.mock.calls.at(-1)?.[0] as string;
+    const migrationSql = query.mock.calls.map(([sql]) => sql).join("\n");
     expect(migrationSql).toContain("INSERT INTO recipe_roles");
     expect(migrationSql).toContain("ON CONFLICT (recipe_id, role) DO NOTHING");
     expect(migrationSql).toContain("INSERT INTO meal_assignments");
     expect(migrationSql).toContain("'DINNER'");
     expect(migrationSql).toContain("ON CONFLICT (household_id, plan_date, meal_slot)");
     expect(migrationSql).toContain("meal_assignments.entree_recipe_id");
+    expect(migrationSql).toContain("legacy_entry_id");
+    expect(query.mock.calls.map(([sql]) => sql)).toEqual(expect.arrayContaining(["BEGIN", "COMMIT"]));
   });
 });
