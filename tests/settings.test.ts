@@ -115,3 +115,29 @@ describe("recipe workflow", () => {
     expect(page).toMatch(/ingredients\.map[\s\S]*?add-ingredient/);
   });
 });
+
+describe("recipe metadata controls", () => {
+  it("renders accessible mealtime and role checkbox groups", () => {
+    const recipes = page.slice(page.indexOf("function Recipes"), page.indexOf("function GroceryList"));
+    expect(recipes).toContain('aria-label="Recommended mealtimes"');
+    expect(recipes).toContain('aria-label="Recipe roles"');
+    expect(recipes).toMatch(/id=\{`recipe-mealtime-\$\{tag\.toLowerCase\(\)\}`\}/);
+    expect(recipes).toMatch(/id=\{`recipe-role-\$\{role\.toLowerCase\(\)\}`\}/);
+  });
+
+  it("prefills metadata and defaults new recipes to an entree", () => {
+    const recipes = page.slice(page.indexOf("function Recipes"), page.indexOf("function GroceryList"));
+    expect(recipes).toMatch(/const \[tags, setTags\] = useState<RecipeTag\[]>\(\[\]\)/);
+    expect(recipes).toMatch(/const \[roles, setRoles\] = useState<RecipeRole\[]>\(\[\"ENTREE\"\]\)/);
+    expect(recipes).toMatch(/setTags\(recipe\?\.tags \?\? \[\]\)/);
+    expect(recipes).toMatch(/setRoles\(recipe\?\.roles\?\.length \? recipe\.roles : \[\"ENTREE\"\]\)/);
+  });
+
+  it("round trips tags and roles in create and edit payloads", () => {
+    const recipes = page.slice(page.indexOf("function Recipes"), page.indexOf("function GroceryList"));
+    expect(recipes).toMatch(/tags, roles, ingredients:/);
+    expect(recipes).toContain("checked={tags.includes(tag)}");
+    expect(recipes).toContain("checked={roles.includes(role)}");
+    expect(recipes).toMatch(/setRoles\(current => current\.includes\(role\) \? current\.filter\(value => value !== role\) : \[\.\.\.current, role\]\)/);
+  });
+});
