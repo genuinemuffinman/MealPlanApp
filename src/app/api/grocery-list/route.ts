@@ -12,11 +12,13 @@ import {
   type StoreCode,
   validateStorePreferences,
   normalizeDateOnly,
+  normalizeMealSlot,
+  normalizeRecipeRole,
 } from "@/lib/domain";
 
 export const dynamic = "force-dynamic";
 export type GroceryListRow = {
-  plan_date: string | Date; recipe_id: string | null; recipe_name: string | null;
+  plan_date: string | Date; meal_slot?: string | null; component_type?: string | null; component_position?: number | null; recipe_id: string | null; recipe_name: string | null;
   recipe_servings: number | string | null; ingredient_name: string | null;
   ingredient_quantity: number | string | null; ingredient_unit: string | null;
   allow_generic: boolean | null; required_brand: string | null; default_store: StoreCode | null;
@@ -27,12 +29,19 @@ export function mapGroceryListRows(rows: GroceryListRow[]): PlannedRecipe[] {
   for (const row of rows) {
     if (!row.recipe_id || !row.recipe_name || row.recipe_servings == null || row.ingredient_name == null) continue;
     const scheduledDate = normalizeDateOnly(row.plan_date);
-    const key = `${row.recipe_id}:${scheduledDate}`;
-    const recipe = recipes.get(key) ?? { id: row.recipe_id, name: row.recipe_name, servings: numberValue(row.recipe_servings), scheduledDate, plannedServings: undefined, ingredients: [] };
+    const mealSlot = normalizeMealSlot(row.meal_slot ?? "DINNER");
+    const componentType = normalizeRecipeRole(row.component_type ?? "ENTREE");
+    const componentPosition = row.component_position ?? (componentType === "SIDE" ? 0 : 0);
+    const key = `${row.recipe_id}:${scheduledDate}:${mealSlot}:${componentType}:${componentPosition}`;
+    const recipe = recipes.get(key) ?? {
+      id: row.recipe_id, name: row.recipe_name, servings: numberValue(row.recipe_servings), scheduledDate,
+      ...(row.meal_slot !== undefined || row.component_type !== undefined || row.component_position !== undefined ? { mealSlot, componentType, componentPosition } : {}),
+      plannedServings: undefined, ingredients: [],
+    };
     const ingredient: IngredientInput = { name: row.ingredient_name, quantity: numberValue(row.ingredient_quantity), unit: row.ingredient_unit ?? "", allowGeneric: row.allow_generic ?? true, requiredBrand: row.required_brand, defaultStore: row.default_store };
     recipe.ingredients.push(ingredient); recipes.set(key, recipe);
   }
-  return [...recipes.values()];
+  return [...recipes.values()].sort((a, b) => (a.scheduledDate ?? "").localeCompare(b.scheduledDate ?? "") || (a.mealSlot ?? "").localeCompare(b.mealSlot ?? "") || (a.componentPosition ?? 0) - (b.componentPosition ?? 0));
 }
 type PantryRow = Pick<PantryInput, "name" | "unit" | "location" | "expiryDate"> & { quantity: number | string; allow_generic?: boolean | null; required_brand?: string | null };
 export function mapPantryRows(rows: PantryRow[]): PantryInput[] {
@@ -43,7 +52,16 @@ export const stores = [...STORE_CODES, "UNASSIGNED"] as const;
 export type QueryExecutor = <T extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]) => Promise<{ rows: T[] }>;
 
 export async function getGroceryListResponse(runQuery: QueryExecutor = query, includeCleared = false) {
-  const planned = await runQuery<GroceryListRow>(`SELECT a.plan_date, r.id AS recipe_id, r.name AS recipe_name, r.servings AS recipe_servings, i.name AS ingredient_name, i.quantity AS ingredient_quantity, i.unit AS ingredient_unit, i.allow_generic, i.required_brand, i.default_store FROM meal_assignments a JOIN recipes r ON r.id = a.entree_recipe_id JOIN ingredients i ON i.recipe_id = r.id WHERE a.household_id = 'default' AND a.meal_slot = 'DINNER' AND r.household_id = 'default' ORDER BY a.plan_date, r.id, i.id`);
+  const planned = await runQuery<GroceryListRow>(`WITH components AS (
+    SELECT a.plan_date, a.meal_slot, 'ENTREE'::text AS component_type, 0 AS component_position, a.entree_recipe_id AS recipe_id
+    FROM meal_assignments a WHERE a.household_id = 'default' AND a.entree_recipe_id IS NOT NULL
+    UNION ALL
+    SELECT a.plan_date, a.meal_slot, 'SIDE'::text AS component_type, s.position AS component_position, s.recipe_id
+    FROM meal_assignments a JOIN meal_sides s ON s.meal_assignment_id = a.id WHERE a.household_id = 'default'
+  )
+  SELECT c.plan_date, c.meal_slot, c.component_type, c.component_position, r.id AS recipe_id, r.name AS recipe_name, r.servings AS recipe_servings, i.name AS ingredient_name, i.quantity AS ingredient_quantity, i.unit AS ingredient_unit, i.allow_generic, i.required_brand, i.default_store
+  FROM components c JOIN recipes r ON r.id = c.recipe_id JOIN ingredients i ON i.recipe_id = r.id
+  WHERE r.household_id = 'default' ORDER BY c.plan_date, c.meal_slot, c.component_position, r.id, i.id`);
   const pantry = await runQuery<PantryRow>(`SELECT name, quantity, unit, location, expiry_date AS "expiryDate", allow_generic, required_brand FROM pantry_items WHERE household_id = 'default' ORDER BY id`);
   const preferences = await runQuery<{ defaults: unknown }>("SELECT defaults FROM household_store_preferences WHERE household_id = 'default'");
   const manual = await runQuery<{ id: string; name: string; quantity: number | string; unit: string; store: StoreCode | null; note: string; purchased: boolean }>("SELECT id, name, quantity, unit, store, note, purchased FROM grocery_list_items WHERE household_id = 'default' ORDER BY created_at, id");

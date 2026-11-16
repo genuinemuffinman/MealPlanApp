@@ -21,7 +21,7 @@ export type IngredientInput = {
 };
 export type RecipeIngredient = IngredientInput;
 export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[]; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null; tags?: unknown; roles?: unknown; role?: unknown };
-export type PlannedRecipe = { id: string; name: string; servings: number; ingredients: IngredientInput[]; plannedServings?: number; scheduledDate?: string };
+export type PlannedRecipe = { id: string; name: string; servings: number; ingredients: IngredientInput[]; plannedServings?: number; scheduledDate?: string; mealSlot?: MealSlot; componentType?: RecipeRole; componentPosition?: number };
 export type PantryInput = { name: string; quantity: number; unit: string; location: string; expiryDate?: string | Date | null; allowGeneric?: boolean; requiredBrand?: string | null };
 export type GeneratedGroceryItem = {
   key: string;
@@ -197,7 +197,11 @@ function resolveStore(ingredient: IngredientInput, householdDefaults: HouseholdS
 export function buildGroceryList(recipes: PlannedRecipe[], pantry: PantryInput[], householdDefaults: HouseholdStorePreferences | Partial<Record<StoreCode, StoreCode | null>>): GroceryItem[] {
   const aggregated = new Map<string, GeneratedGroceryItem>();
   const remainingPantry = pantry.map(stock => Math.max(0, stock.quantity));
-  const orderedRecipes = [...recipes].sort((a, b) => (a.scheduledDate ?? "9999-99-99").localeCompare(b.scheduledDate ?? "9999-99-99"));
+  const slotOrder: Record<MealSlot, number> = { BREAKFAST: 0, LUNCH: 1, DINNER: 2 };
+  const orderedRecipes = [...recipes].sort((a, b) =>
+    (a.scheduledDate ?? "9999-99-99").localeCompare(b.scheduledDate ?? "9999-99-99") ||
+    (slotOrder[a.mealSlot ?? "DINNER"] - slotOrder[b.mealSlot ?? "DINNER"]) ||
+    ((a.componentPosition ?? 0) - (b.componentPosition ?? 0)) || a.id.localeCompare(b.id));
   for (const recipe of orderedRecipes) {
     const multiplier = recipe.plannedServings === undefined ? 1 : recipe.plannedServings / recipe.servings;
     for (const ingredient of recipe.ingredients) {

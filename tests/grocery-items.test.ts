@@ -46,6 +46,16 @@ describe("grocery persistence API", () => {
     expect((await response.json()).items).toContainEqual({ ...item });
   });
 
+  it("generates groceries from entrées and ordered sides across meal slots", async () => {
+    await query("INSERT INTO recipes (id, name, servings) VALUES ('entree', 'Pasta', 1), ('side-a', 'Salad', 1), ('side-b', 'Bread', 1)");
+    await query("INSERT INTO ingredients (id, recipe_id, name, quantity, unit) VALUES ('i-entree', 'entree', 'pasta', 1, 'box'), ('i-side-a', 'side-a', 'lettuce', 2, 'cups'), ('i-side-b', 'side-b', 'bread', 1, 'loaf')");
+    await query("INSERT INTO meal_assignments (id, plan_date, meal_slot, entree_recipe_id) VALUES ('assignment', '2026-11-16', 'LUNCH', 'entree')");
+    await query("INSERT INTO meal_sides (meal_assignment_id, position, recipe_id) VALUES ('assignment', 0, 'side-a'), ('assignment', 1, 'side-b')");
+    const items = (await getGroceryListResponse()).items.filter(item => item.source === "generated");
+    expect(items.map(item => item.name)).toEqual(["pasta", "lettuce", "bread"]);
+    expect(items[1]).toMatchObject({ recipeNames: ["Salad"] });
+  });
+
   it("toggles purchased state for manual and generated items", async () => {
     const created = await createItem(jsonRequest({ name: "Milk", quantity: 1 }));
     const manual = await created.json();

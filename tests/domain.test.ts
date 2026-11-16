@@ -179,6 +179,20 @@ describe("alpha domain rules", () => {
     expect(mapped).toEqual([{ id: "r1", name: "Chili", servings: 2, plannedServings: undefined, scheduledDate: "2026-01-01", ingredients: [{ name: "Beans", quantity: 2, unit: "cans", allowGeneric: true, requiredBrand: null, defaultStore: null }] }]);
   });
 
+  it("maps every entrée and side component without collapsing repeated slots", async () => {
+    const { mapGroceryListRows } = await import("@/app/api/grocery-list/route");
+    const rows = [
+      { plan_date: "2026-01-01", meal_slot: "BREAKFAST" as const, component_type: "ENTREE" as const, component_position: 0, recipe_id: "r1", recipe_name: "Oats", recipe_servings: 1, ingredient_name: "oats", ingredient_quantity: 1, ingredient_unit: "cup", allow_generic: true, required_brand: null, default_store: null },
+      { plan_date: "2026-01-01", meal_slot: "BREAKFAST" as const, component_type: "SIDE" as const, component_position: 0, recipe_id: "r2", recipe_name: "Fruit", recipe_servings: 1, ingredient_name: "berries", ingredient_quantity: 1, ingredient_unit: "cup", allow_generic: true, required_brand: null, default_store: null },
+      { plan_date: "2026-01-01", meal_slot: "LUNCH" as const, component_type: "ENTREE" as const, component_position: 0, recipe_id: "r1", recipe_name: "Oats", recipe_servings: 1, ingredient_name: "oats", ingredient_quantity: 1, ingredient_unit: "cup", allow_generic: true, required_brand: null, default_store: null },
+    ];
+    const mapped = mapGroceryListRows(rows);
+    expect(mapped).toHaveLength(3);
+    expect(mapped.map(recipe => [recipe.name, recipe.scheduledDate, recipe.mealSlot, recipe.componentType])).toEqual([
+      ["Oats", "2026-01-01", "BREAKFAST", "ENTREE"], ["Fruit", "2026-01-01", "BREAKFAST", "SIDE"], ["Oats", "2026-01-01", "LUNCH", "ENTREE"],
+    ]);
+  });
+
   it("keeps scheduled dates and does not use expired pantry stock for a meal", () => {
     const mapped = mapGroceryListRows([
       { plan_date: "2026-01-01", recipe_id: "r1", recipe_name: "Soup", recipe_servings: 1, ingredient_name: "beans", ingredient_quantity: "2", ingredient_unit: "cans", allow_generic: true, required_brand: null, default_store: null },
