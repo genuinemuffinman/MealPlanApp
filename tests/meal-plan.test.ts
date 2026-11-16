@@ -8,6 +8,7 @@ vi.mock("@/lib/domain", async (importOriginal) => ({
 }));
 
 import { GET } from "@/app/api/meal-plan/route";
+import { MEAL_SLOTS, normalizeMealComponents, normalizeMealSlot } from "@/lib/domain";
 
 describe("meal plan date mapping", () => {
   const originalTimezone = process.env.TZ;
@@ -31,5 +32,30 @@ describe("meal plan date mapping", () => {
     const entries = await response.json();
 
     expect(entries[0]).toMatchObject({ date: "2026-11-15", recipeId: "recipe-1", recipeName: "Soup" });
+  });
+
+  it("keeps meal-plan slots fixed and preserves ordered component positions", () => {
+    expect(MEAL_SLOTS).toEqual(["BREAKFAST", "LUNCH", "DINNER"]);
+    expect(normalizeMealSlot(" dinner ")).toBe("DINNER");
+    expect(normalizeMealComponents([
+      { recipeId: "entree" },
+      { recipeId: "side-a", role: "SIDE", position: 5 },
+      { recipeId: "side-b", role: "SIDE" },
+    ])).toEqual([
+      { recipeId: "entree", role: "ENTREE", position: 0 },
+      { recipeId: "side-a", role: "SIDE", position: 5 },
+      { recipeId: "side-b", role: "SIDE", position: 2 },
+    ]);
+  });
+
+  it("rejects invalid meal component positions and duplicate sides at the meal-plan boundary", () => {
+    expect(() => normalizeMealComponents([{ recipeId: "side", role: "SIDE", position: -1 }] as never))
+      .toThrow(/position/i);
+    expect(() => normalizeMealComponents([{ recipeId: "side", role: "SIDE", position: 1.5 }] as never))
+      .toThrow(/position/i);
+    expect(() => normalizeMealComponents([
+      { recipeId: "side", role: "SIDE" },
+      { recipeId: "side", role: "SIDE" },
+    ])).toThrow(/duplicate side/i);
   });
 });

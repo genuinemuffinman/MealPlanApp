@@ -90,7 +90,7 @@ export function normalizeMealComponents(value: unknown): MealComponent[] {
       if (sideRecipeIds.has(recipeId)) throw new Error("Duplicate side recipe IDs are not allowed.");
       sideRecipeIds.add(recipeId);
     }
-    return { recipeId, role, position };
+    return { recipeId, role, position: input.position === undefined ? position : input.position as number };
   });
 }
 
