@@ -11,7 +11,7 @@ describe("day meal editor UI contract", () => {
     expect(mealPlanSource).toContain('Set meals');
     expect(mealPlanSource).toContain('aria-label={`${slot} entrée`}');
     expect(mealPlanSource).toContain('Add another side');
-    expect(mealPlanSource).toContain('Remove side');
+    expect(mealPlanSource).toContain('aria-label={`${slot} remove side ${sideIndex + 1}`}');
     expect(mealPlanSource).toContain('Recommended for');
     expect(mealPlanSource).toContain('role="dialog"');
   });

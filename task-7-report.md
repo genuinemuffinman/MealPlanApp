@@ -45,3 +45,13 @@ Results:
 - `src/app/page.tsx`
 - `tests/meal-plan-ui.test.ts`
 - `task-7-report.md`
+
+## Correction round 2 — contextual side removal labels
+
+- RED: `npm test -- --run tests/meal-plan-ui.test.ts` — 1 focused regression failed because the existing control used the shared `Remove side` label.
+- GREEN: `npm test -- --run tests/meal-plan-ui.test.ts` — 6/6 tests passed.
+- Full tests: `npm test -- --run` — 9 files passed; 124/124 tests passed.
+- Quality gates: `npm run lint`, `npx tsc --noEmit`, `npm run build`, and `git diff --check` all passed. Vitest retained the existing Vite native-config warning.
+- Fresh production browser smoke: rebuilt and started this worktree on port 3317; `/proc` cwd verified as `/home/isaac/Projects/mealplan-web/.worktrees/grocery-items-dark-mode`. Temporary Playwright fixture smoke exercised the real meal editor at 1280x900 and 390x844, added two side rows, asserted `BREAKFAST remove side 2`, and asserted zero page overflow.
+  - `desktop: PASS labels=BREAKFAST remove side 2 overflow=0`
+  - `mobile: PASS labels=BREAKFAST remove side 2 overflow=0`
