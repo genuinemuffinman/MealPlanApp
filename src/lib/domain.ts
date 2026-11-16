@@ -20,7 +20,7 @@ export type IngredientInput = {
   defaultStore?: StoreCode | null;
 };
 export type RecipeIngredient = IngredientInput;
-export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[]; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null };
+export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[]; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null; tags?: unknown; role?: unknown };
 export type PlannedRecipe = { id: string; name: string; servings: number; ingredients: IngredientInput[]; plannedServings?: number; scheduledDate?: string };
 export type PantryInput = { name: string; quantity: number; unit: string; location: string; expiryDate?: string | Date | null; allowGeneric?: boolean; requiredBrand?: string | null };
 export type GeneratedGroceryItem = {

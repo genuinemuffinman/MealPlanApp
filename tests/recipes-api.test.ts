@@ -9,6 +9,7 @@ const { query, withTransaction, newId } = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({ query, withTransaction, newId }));
 
 import { DELETE, PATCH } from "@/app/api/recipes/[id]/route";
+import { GET, POST } from "@/app/api/recipes/route";
 
 describe("PATCH /api/recipes/[id]", () => {
   beforeEach(() => {
@@ -80,6 +81,49 @@ describe("PATCH /api/recipes/[id]", () => {
     withTransaction.mockRejectedValue(failure);
     await expect(PATCH(new Request("http://localhost/api/recipes/recipe-1", { method: "PATCH", body: JSON.stringify(validPayload) }), { params: Promise.resolve({ id: "recipe-1" }) })).rejects.toBe(failure);
     expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe("recipe metadata API", () => {
+  beforeEach(() => {
+    query.mockReset();
+    withTransaction.mockReset();
+    newId.mockReset().mockReturnValue("generated-id");
+  });
+
+  it("creates a recipe with deduplicated tags and the default entree role", async () => {
+    const clientQuery = vi.fn().mockResolvedValue({ rowCount: 1, rows: [] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+
+    const response = await POST(new Request("http://localhost/api/recipes", {
+      method: "POST",
+      body: JSON.stringify({ name: "Soup", servings: 2, instructions: "", tags: [" lunch ", "LUNCH"], ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }] }),
+    }));
+
+    expect(response.status).toBe(201);
+    expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_tags (recipe_id, tag) VALUES ($1, $2)", ["generated-id", "LUNCH"]);
+    expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["generated-id", "ENTREE"]);
+  });
+
+  it("lists tags and roles in the recipe aggregate", async () => {
+    query.mockResolvedValue({ rows: [{ id: "recipe-1", tags: ["DINNER"], roles: ["ENTREE"], ingredients: [] }] });
+    const response = await GET();
+    expect(await response.json()).toEqual([{ id: "recipe-1", tags: ["DINNER"], roles: ["ENTREE"], ingredients: [] }]);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("recipe_tags"));
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("recipe_roles"));
+  });
+
+  it.each([
+    ["malformed JSON", "{", "Invalid JSON body."],
+    ["null body", "null", "Recipe must be an object."],
+    ["array body", "[]", "Recipe must be an object."],
+    ["invalid tag", JSON.stringify({ name: "Soup", servings: 2, ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }], tags: ["SNACK"] }), "Invalid mealtime tag: SNACK"],
+    ["non-array tags", JSON.stringify({ name: "Soup", servings: 2, ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }], tags: {} }), "Mealtime tags must be an array."],
+  ])("rejects %s before entering a transaction", async (_label, body, error) => {
+    const response = await POST(new Request("http://localhost/api/recipes", { method: "POST", body }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error });
+    expect(withTransaction).not.toHaveBeenCalled();
   });
 });
 
