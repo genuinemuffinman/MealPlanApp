@@ -95,6 +95,18 @@ describe("recipe workflow", () => {
     expect(page).toContain("ref={element => { ingredientInputRefs.current[i] = element; }}");
   });
 
+  it("passes deletion through Home and exposes a guarded edit-modal confirmation", () => {
+    expect(page).toMatch(/onDelete=\{async \(id\) => \{[\s\S]*?fetch\(`\/api\/recipes\/\$\{id\}`, \{ method: "DELETE" \}\)/);
+    expect(page).toMatch(/async function deleteRecipe\(\)/);
+    expect(page).toMatch(/await onDelete\(editingRecipe\.id\)/);
+    expect(page).toMatch(/Delete recipe/);
+    expect(page).toMatch(/Confirm delete/);
+    expect(page).toMatch(/Cancel deletion/);
+    expect(page).toMatch(/editingRecipe && !deleteConfirmation/);
+    expect(page).toMatch(/deleteConfirmation &&/);
+    expect(page).toMatch(/setDeleteConfirmation\(true\)/);
+  });
+
   it("places ingredient store controls in an accessible context popup and adds after rows", () => {
     expect(page).toMatch(/aria-expanded=\{openIngredientMenu === i\}/);
     expect(page).toMatch(/aria-controls=\{`ingredient-store-menu-\$\{i\}`\}/);

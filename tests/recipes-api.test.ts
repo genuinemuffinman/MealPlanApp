@@ -8,7 +8,7 @@ const { query, withTransaction, newId } = vi.hoisted(() => ({
 
 vi.mock("@/lib/db", () => ({ query, withTransaction, newId }));
 
-import { PATCH } from "@/app/api/recipes/[id]/route";
+import { DELETE, PATCH } from "@/app/api/recipes/[id]/route";
 
 describe("PATCH /api/recipes/[id]", () => {
   beforeEach(() => {
@@ -80,5 +80,36 @@ describe("PATCH /api/recipes/[id]", () => {
     withTransaction.mockRejectedValue(failure);
     await expect(PATCH(new Request("http://localhost/api/recipes/recipe-1", { method: "PATCH", body: JSON.stringify(validPayload) }), { params: Promise.resolve({ id: "recipe-1" }) })).rejects.toBe(failure);
     expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe("DELETE /api/recipes/[id]", () => {
+  beforeEach(() => {
+    query.mockReset();
+    withTransaction.mockReset();
+  });
+
+  it("deletes only the household recipe in a transaction and returns 204", async () => {
+    const clientQuery = vi.fn().mockResolvedValue({ rowCount: 1, rows: [] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+
+    const response = await DELETE(new Request("http://localhost/api/recipes/recipe-1", { method: "DELETE" }), { params: Promise.resolve({ id: "recipe-1" }) });
+
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    expect(clientQuery).toHaveBeenCalledWith("DELETE FROM recipes WHERE id = $1 AND household_id = 'default'", ["recipe-1"]);
+    expect(clientQuery).not.toHaveBeenCalledWith(expect.stringMatching(/TRUNCATE|DELETE FROM recipes\\s*$/i), expect.anything());
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when the household recipe does not exist", async () => {
+    const clientQuery = vi.fn().mockResolvedValue({ rowCount: 0, rows: [] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+
+    const response = await DELETE(new Request("http://localhost/api/recipes/missing", { method: "DELETE" }), { params: Promise.resolve({ id: "missing" }) });
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "Recipe not found." });
+    expect(clientQuery).toHaveBeenCalledWith("DELETE FROM recipes WHERE id = $1 AND household_id = 'default'", ["missing"]);
   });
 });

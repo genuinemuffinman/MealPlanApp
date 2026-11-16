@@ -6,6 +6,16 @@ export const dynamic = "force-dynamic";
 
 type RecipeRouteContext = { params: Promise<{ id: string }> };
 
+export async function DELETE(_request: Request, { params }: RecipeRouteContext) {
+  const { id } = await params;
+  const deleted = await withTransaction(async (client) => {
+    const result = await client.query("DELETE FROM recipes WHERE id = $1 AND household_id = 'default'", [id]);
+    return Boolean(result.rowCount);
+  });
+  if (!deleted) return NextResponse.json({ error: "Recipe not found." }, { status: 404 });
+  return new NextResponse(null, { status: 204 });
+}
+
 export async function PATCH(request: Request, { params }: RecipeRouteContext) {
   const { id } = await params;
   let input: unknown;
