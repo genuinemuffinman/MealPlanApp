@@ -12,27 +12,34 @@ function errorResponse(error: unknown, status = 400) {
 }
 
 function parseDate(value: unknown): string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) throw new Error("A valid date in YYYY-MM-DD format is required.");
+  if (typeof value !== "string" || !/^(\d{4})-(\d{2})-(\d{2})$/.test(value)) throw new Error("A valid date in YYYY-MM-DD format is required.");
+  const [, yearText, monthText, dayText] = value.match(/^(\d{4})-(\d{2})-(\d{2})$/) as RegExpMatchArray;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const candidate = new Date(Date.UTC(year, month - 1, day));
+  if (candidate.getUTCFullYear() !== year || candidate.getUTCMonth() !== month - 1 || candidate.getUTCDate() !== day) throw new Error("A valid date in YYYY-MM-DD format is required.");
   return value;
 }
 
-function parseBody(body: unknown): { date: string; slots: Record<MealSlot, SlotInput> } {
+function parseBody(body: unknown): { date: string; slots: Record<MealSlot, SlotInput>; legacy: boolean } {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Meal plan must be an object.");
   const value = body as Record<string, unknown>;
   const date = parseDate(value.date);
-  // Legacy payloads are translated to the canonical complete-day Dinner write.
-  if (value.recipeId !== undefined) {
+  const hasCanonicalMeals = Object.prototype.hasOwnProperty.call(value, "meals");
+  // Legacy payloads are translated to the canonical complete-day Dinner write only when meals is absent.
+  if (!hasCanonicalMeals && value.recipeId !== undefined) {
     if (typeof value.recipeId !== "string" || !value.recipeId.trim()) throw new Error("Recipe ID must be a non-empty string.");
-    return { date, slots: { BREAKFAST: { entreeRecipeId: null, sideRecipeIds: [] }, LUNCH: { entreeRecipeId: null, sideRecipeIds: [] }, DINNER: { entreeRecipeId: value.recipeId.trim(), sideRecipeIds: [] } } };
+    return { date, legacy: true, slots: { BREAKFAST: { entreeRecipeId: null, sideRecipeIds: [] }, LUNCH: { entreeRecipeId: null, sideRecipeIds: [] }, DINNER: { entreeRecipeId: value.recipeId.trim(), sideRecipeIds: [] } } };
   }
-  const rawSlots = value.meals ?? value.slots;
+  const rawSlots = hasCanonicalMeals ? value.meals : value.slots;
   if (!rawSlots || typeof rawSlots !== "object" || Array.isArray(rawSlots)) throw new Error("Exactly the BREAKFAST, LUNCH, and DINNER meal slots are required.");
-  const input = rawSlots as Record<string, unknown>;
-  const keys = Object.keys(input).map(key => key.trim().toUpperCase());
+  const input = Object.fromEntries(Object.entries(rawSlots as Record<string, unknown>).map(([key, entry]) => [key.trim().toUpperCase(), entry])) as Record<string, unknown>;
+  const keys = Object.keys(input);
   if (keys.length !== MEAL_SLOTS.length || MEAL_SLOTS.some(slot => !keys.includes(slot))) throw new Error("Exactly the BREAKFAST, LUNCH, and DINNER meal slots are required.");
   const slots = {} as Record<MealSlot, SlotInput>;
   for (const slot of MEAL_SLOTS) {
-    const raw = input[slot] ?? input[slot.toLowerCase()];
+    const raw = input[slot];
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(`${slot} meal must be an object.`);
     const item = raw as Record<string, unknown>;
     const entree = item.entreeRecipeId ?? item.recipeId ?? null;
@@ -43,7 +50,7 @@ function parseBody(body: unknown): { date: string; slots: Record<MealSlot, SlotI
     if (new Set(sideRecipeIds).size !== sideRecipeIds.length) throw new Error("Duplicate side recipe IDs are not allowed.");
     slots[slot] = { entreeRecipeId: entree === null ? null : (entree as string).trim(), sideRecipeIds };
   }
-  return { date, slots };
+  return { date, legacy: false, slots };
 }
 
 export async function GET() {
@@ -67,14 +74,14 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  let parsed: { date: string; slots: Record<MealSlot, SlotInput> };
+  let parsed: { date: string; slots: Record<MealSlot, SlotInput>; legacy: boolean };
   try { parsed = parseBody(await request.json()); } catch (error) { return errorResponse(error); }
   const ids = MEAL_SLOTS.flatMap(slot => [parsed.slots[slot].entreeRecipeId, ...parsed.slots[slot].sideRecipeIds]).filter((id): id is string => Boolean(id));
   const found = ids.length ? await query<{ id: string }>("SELECT id FROM recipes WHERE household_id = 'default' AND id = ANY($1::text[])", [ids]) : { rows: [] as { id: string }[] };
   const foundIds = new Set(found.rows.map(row => row.id));
   const missing = ids.find(id => !foundIds.has(id));
   if (missing) return errorResponse(new Error("Recipe not found."), 404);
-  if (parsed.slots.DINNER.sideRecipeIds.length === 0 && parsed.slots.BREAKFAST.entreeRecipeId === null && parsed.slots.LUNCH.entreeRecipeId === null && parsed.slots.DINNER.entreeRecipeId !== null && ids.length === 1) {
+  if (parsed.legacy) {
     await query("INSERT INTO meal_assignments (id, household_id, plan_date, meal_slot, entree_recipe_id) VALUES ($1, 'default', $2, 'DINNER', $3) ON CONFLICT (household_id, plan_date, meal_slot) DO UPDATE SET entree_recipe_id = EXCLUDED.entree_recipe_id", [newId(), parsed.date, parsed.slots.DINNER.entreeRecipeId]);
     return NextResponse.json({ ok: true });
   }

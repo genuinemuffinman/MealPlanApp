@@ -72,6 +72,86 @@ describe("meal plan date mapping", () => {
     expect(query.mock.calls[1][0]).not.toContain("meal_plan_entries");
   });
 
+  it("routes canonical Dinner-only meals through the transaction and clears all slots", async () => {
+    query.mockResolvedValue({ rows: [{ id: "dinner" }], rowCount: 1 });
+    const clientQuery = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ id: "breakfast" }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: "lunch" }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: "dinner" }] })
+      .mockResolvedValueOnce({ rows: [] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+
+    const response = await POST(new Request("http://localhost", { method: "POST", body: JSON.stringify({
+      date: "2026-11-15",
+      meals: {
+        BREAKFAST: { entreeRecipeId: null, sideRecipeIds: [] },
+        LUNCH: { entreeRecipeId: null, sideRecipeIds: [] },
+        DINNER: { entreeRecipeId: "dinner", sideRecipeIds: [] },
+      },
+    }) }));
+
+    expect(response.status).toBe(200);
+    expect(withTransaction).toHaveBeenCalledOnce();
+    expect(clientQuery.mock.calls.filter(([sql]) => String(sql).includes("meal_assignments"))).toHaveLength(3);
+    expect(clientQuery.mock.calls.filter(([sql]) => String(sql).includes("DELETE FROM meal_sides"))).toHaveLength(3);
+  });
+
+  it.each(["2026-02-30", "2025-02-29"])("rejects rollover calendar date %s", async date => {
+    const response = await POST(new Request("http://localhost", {
+      method: "POST",
+      body: JSON.stringify({ date, recipeId: "recipe-1" }),
+    }));
+    expect(response.status).toBe(400);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it.each([null, [], "not-json"])("rejects malformed body %j", async body => {
+    const request = new Request("http://localhost", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
+    const response = await POST(request);
+    expect(response.status).toBe(400);
+    expect(withTransaction).not.toHaveBeenCalled();
+  });
+
+  it("propagates a failed side insert so the transaction can roll back", async () => {
+    query.mockResolvedValue({ rows: [{ id: "dinner" }, { id: "side" }], rowCount: 2 });
+    const failure = new Error("side insert failed");
+    const clientQuery = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ id: "breakfast" }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: "lunch" }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: "dinner" }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockRejectedValueOnce(failure);
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+
+    await expect(POST(new Request("http://localhost", { method: "POST", body: JSON.stringify({
+      date: "2026-11-15",
+      meals: {
+        BREAKFAST: { entreeRecipeId: null, sideRecipeIds: [] },
+        LUNCH: { entreeRecipeId: null, sideRecipeIds: [] },
+        DINNER: { entreeRecipeId: "dinner", sideRecipeIds: ["side"] },
+      },
+    }) }))).rejects.toThrow("side insert failed");
+  });
+
+  it("accepts mixed-case canonical slot keys after normalization", async () => {
+    query.mockResolvedValue({ rows: [{ id: "dinner" }], rowCount: 1 });
+    const clientQuery = vi.fn().mockResolvedValue({ rows: [{ id: "slot" }] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+    const response = await POST(new Request("http://localhost", { method: "POST", body: JSON.stringify({
+      date: "2026-11-15",
+      meals: {
+        breakfast: { entreeRecipeId: null, sideRecipeIds: [] },
+        Lunch: { entreeRecipeId: null, sideRecipeIds: [] },
+        DiNnEr: { entreeRecipeId: "dinner", sideRecipeIds: [] },
+      },
+    }) }));
+    expect(response.status).toBe(200);
+  });
+
   it("keeps meal-plan slots fixed and preserves ordered component positions", () => {
     expect(MEAL_SLOTS).toEqual(["BREAKFAST", "LUNCH", "DINNER"]);
     expect(normalizeMealSlot(" dinner ")).toBe("DINNER");
