@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { newId, query, withTransaction } from "@/lib/db";
-import { normalizeMealtimeTags, normalizeRecipeIngredient, normalizeRecipeRole, validateRecipe } from "@/lib/domain";
+import { normalizeMealtimeTags, normalizeRecipeIngredient, normalizeRecipeRoles, validateRecipe } from "@/lib/domain";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,10 @@ export async function PATCH(request: Request, { params }: RecipeRouteContext) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return NextResponse.json({ error: "Recipe must be an object." }, { status: 400 });
   }
-  const candidate = input as { name: string; servings: number; instructions?: string; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null; ingredients?: unknown; tags?: unknown; role?: unknown };
+  const candidate = input as { name: string; servings: number; instructions?: string; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null; ingredients?: unknown; tags?: unknown; roles?: unknown; role?: unknown };
+  if (candidate.roles !== undefined && !Array.isArray(candidate.roles)) {
+    return NextResponse.json({ error: "Recipe roles must be an array." }, { status: 400 });
+  }
   if (candidate.ingredients !== undefined && !Array.isArray(candidate.ingredients)) {
     return NextResponse.json({ error: "Ingredients must be an array." }, { status: 400 });
   }
@@ -37,11 +40,11 @@ export async function PATCH(request: Request, { params }: RecipeRouteContext) {
 
   let ingredients: Parameters<typeof normalizeRecipeIngredient>[0][];
   let tags: ReturnType<typeof normalizeMealtimeTags>;
-  let role: ReturnType<typeof normalizeRecipeRole>;
+  let roles: ReturnType<typeof normalizeRecipeRoles>;
   try {
     ingredients = (candidate.ingredients as Parameters<typeof normalizeRecipeIngredient>[0][]).map(normalizeRecipeIngredient);
     tags = normalizeMealtimeTags(candidate.tags);
-    role = normalizeRecipeRole(candidate.role);
+    roles = normalizeRecipeRoles(candidate.roles, candidate.role);
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid recipe metadata." }, { status: 400 });
   }
@@ -56,7 +59,7 @@ export async function PATCH(request: Request, { params }: RecipeRouteContext) {
     await client.query("DELETE FROM recipe_tags WHERE recipe_id = $1", [id]);
     for (const tag of tags) await client.query("INSERT INTO recipe_tags (recipe_id, tag) VALUES ($1, $2)", [id, tag]);
     await client.query("DELETE FROM recipe_roles WHERE recipe_id = $1", [id]);
-    await client.query("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", [id, role]);
+    for (const role of roles) await client.query("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", [id, role]);
     return true;
   });
 

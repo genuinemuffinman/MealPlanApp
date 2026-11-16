@@ -50,6 +50,40 @@ describe("PATCH /api/recipes/[id]", () => {
     expect(query).toHaveBeenCalledWith(expect.stringContaining("FROM recipes"), ["recipe-1"]);
   });
 
+  it("round-trips SIDE roles from a returned recipe through PATCH", async () => {
+    const clientQuery = vi.fn()
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: "recipe-1" }] })
+      .mockResolvedValue({ rowCount: 1, rows: [] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+    query.mockResolvedValue({ rows: [{ id: "recipe-1", name: "Salad", roles: ["SIDE"], tags: ["DINNER"], ingredients: [] }] });
+    const response = await PATCH(new Request("http://localhost/api/recipes/recipe-1", {
+      method: "PATCH", body: JSON.stringify({ name: "Salad", servings: 2, instructions: "", ingredients: [{ name: "Lettuce", quantity: 1, unit: "head" }], roles: ["SIDE"], tags: ["DINNER"] }),
+    }), { params: Promise.resolve({ id: "recipe-1" }) });
+    expect(response.status).toBe(200);
+    expect((await response.json()).roles).toEqual(["SIDE"]);
+    expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["recipe-1", "SIDE"]);
+  });
+
+  it("round-trips multiple roles and accepts legacy singular role input", async () => {
+    const clientQuery = vi.fn()
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: "recipe-1" }] })
+      .mockResolvedValue({ rowCount: 1, rows: [] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+    query.mockResolvedValue({ rows: [{ id: "recipe-1", roles: ["ENTREE", "SIDE"], tags: [], ingredients: [] }] });
+    const response = await PATCH(new Request("http://localhost/api/recipes/recipe-1", {
+      method: "PATCH", body: JSON.stringify({ name: "Combo", servings: 2, ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }], roles: ["ENTREE", "SIDE"] }),
+    }), { params: Promise.resolve({ id: "recipe-1" }) });
+    expect(response.status).toBe(200);
+    expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["recipe-1", "ENTREE"]);
+    expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["recipe-1", "SIDE"]);
+
+    clientQuery.mockClear();
+    await PATCH(new Request("http://localhost/api/recipes/recipe-1", {
+      method: "PATCH", body: JSON.stringify({ name: "Side", servings: 2, ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }], role: "SIDE" }),
+    }), { params: Promise.resolve({ id: "recipe-1" }) });
+    expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["recipe-1", "SIDE"]);
+  });
+
   const validPayload = { name: "Soup", servings: 2, instructions: "", ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }] };
 
   it.each([
@@ -61,6 +95,9 @@ describe("PATCH /api/recipes/[id]", () => {
     ["null ingredient", JSON.stringify({ ...validPayload, ingredients: [null] }), "Please correct the highlighted fields."],
     ["invalid store", JSON.stringify({ ...validPayload, ingredients: [{ ...validPayload.ingredients[0], defaultStore: "TARGET" }] }), "Invalid store code: TARGET"],
     ["invalid allowGeneric", JSON.stringify({ ...validPayload, ingredients: [{ ...validPayload.ingredients[0], allowGeneric: "yes" }] }), "allowGeneric must be a boolean."],
+    ["non-array roles", JSON.stringify({ ...validPayload, roles: "SIDE" }), "Recipe roles must be an array."],
+    ["duplicate roles", JSON.stringify({ ...validPayload, roles: ["SIDE", "SIDE"] }), "Duplicate recipe roles are not allowed."],
+    ["invalid role", JSON.stringify({ ...validPayload, roles: ["SNACK"] }), "Invalid recipe role: SNACK"],
   ])("returns structured 400 for %s", async (_label, body, error) => {
     const response = await PATCH(new Request("http://localhost/api/recipes/recipe-1", { method: "PATCH", body }), { params: Promise.resolve({ id: "recipe-1" }) });
     expect(response.status).toBe(400);
@@ -103,6 +140,16 @@ describe("recipe metadata API", () => {
     expect(response.status).toBe(201);
     expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_tags (recipe_id, tag) VALUES ($1, $2)", ["generated-id", "LUNCH"]);
     expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["generated-id", "ENTREE"]);
+  });
+
+  it("creates SIDE and multiple roles using the canonical roles array", async () => {
+    const clientQuery = vi.fn().mockResolvedValue({ rowCount: 1, rows: [] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+    await POST(new Request("http://localhost/api/recipes", {
+      method: "POST", body: JSON.stringify({ name: "Combo", servings: 2, roles: ["ENTREE", "SIDE"], ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }] }),
+    }));
+    expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["generated-id", "ENTREE"]);
+    expect(clientQuery).toHaveBeenCalledWith("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", ["generated-id", "SIDE"]);
   });
 
   it("lists tags and roles in the recipe aggregate", async () => {

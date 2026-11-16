@@ -20,7 +20,7 @@ export type IngredientInput = {
   defaultStore?: StoreCode | null;
 };
 export type RecipeIngredient = IngredientInput;
-export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[]; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null; tags?: unknown; role?: unknown };
+export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[]; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null; tags?: unknown; roles?: unknown; role?: unknown };
 export type PlannedRecipe = { id: string; name: string; servings: number; ingredients: IngredientInput[]; plannedServings?: number; scheduledDate?: string };
 export type PantryInput = { name: string; quantity: number; unit: string; location: string; expiryDate?: string | Date | null; allowGeneric?: boolean; requiredBrand?: string | null };
 export type GeneratedGroceryItem = {
@@ -64,6 +64,14 @@ export function normalizeMealSlot(value: unknown): MealSlot {
 
 export function normalizeRecipeRole(value?: unknown): RecipeRole {
   return normalizeEnumValue(value, RECIPE_ROLES, "recipe role", "ENTREE") as RecipeRole;
+}
+
+export function normalizeRecipeRoles(value?: unknown, legacyRole?: unknown): RecipeRole[] {
+  if (value === undefined) return [normalizeRecipeRole(legacyRole)];
+  if (!Array.isArray(value)) throw new Error("Recipe roles must be an array.");
+  const roles = value.map(role => normalizeEnumValue(role, RECIPE_ROLES, "recipe role") as RecipeRole);
+  if (new Set(roles).size !== roles.length) throw new Error("Duplicate recipe roles are not allowed.");
+  return roles;
 }
 
 export function normalizeMealtimeTags(value?: unknown): MealtimeTag[] {

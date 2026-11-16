@@ -165,3 +165,47 @@ The failures are the pre-existing grocery persistence tests blocked by local Pos
 
 - Vitest continues to emit its existing Vite config ESM warning.
 - The temporary Playwright spec/config and generated artifacts remain outside the repository.
+
+## Correction: recipe role metadata round-trip
+
+### Regression TDD
+
+Added API regressions in `tests/recipes-api.test.ts` for:
+
+- POST with canonical `roles: ["ENTREE", "SIDE"]` and default `roles: ["ENTREE"]`.
+- PATCH round-trip of returned `roles: ["SIDE"]` without losing SIDE metadata.
+- PATCH round-trip of multiple roles and compatibility with legacy singular `role: "SIDE"`.
+- Rejection of non-array, duplicate, and invalid roles before entering a transaction.
+
+RED command:
+
+```bash
+npm test -- --run tests/recipes-api.test.ts
+```
+
+Outcome: **FAIL (expected)** — 26 tests ran with 6 new failures: roles were ignored/defaulted, and invalid role payloads were not validated.
+
+GREEN command:
+
+```bash
+npm test -- --run tests/recipes-api.test.ts
+```
+
+Outcome: **PASS** — 1 file, 26 tests passed. Existing Vitest Vite config ESM warning remains.
+
+### Implementation
+
+- Added `normalizeRecipeRoles`, with canonical array input, legacy singular fallback, ENTREE default, duplicate detection, and enum validation.
+- POST/PATCH now persist every normalized role while preserving recipe IDs, tags, and ingredients.
+- PATCH accepts returned recipe aggregates using `roles`; singular `role` remains backward-compatible.
+
+### Quality gates
+
+- `npm test -- --run tests/recipes-api.test.ts`: **PASS**, 26/26.
+- `npm test -- --run`: **PASS**, 8 files / 97 tests.
+- `npm run lint`: **PASS**.
+- `npm run build`: **PASS**.
+- `npx tsc --noEmit`: **PASS**.
+- `git diff --check`: **PASS**.
+
+The existing Vitest Vite config ESM warning is non-blocking.

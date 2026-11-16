@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { newId, query, withTransaction } from "@/lib/db";
-import { normalizeMealtimeTags, normalizeRecipeIngredient, normalizeRecipeRole, validateRecipe, type RecipeInput } from "@/lib/domain";
+import { normalizeMealtimeTags, normalizeRecipeIngredient, normalizeRecipeRoles, validateRecipe, type RecipeInput } from "@/lib/domain";
 
 export const dynamic = "force-dynamic";
 
@@ -22,11 +22,11 @@ export async function POST(request: Request) {
   if (Object.keys(errors).length) return NextResponse.json({ error: "Please correct the highlighted fields.", fieldErrors: errors }, { status: 400 });
   let ingredients;
   let tags;
-  let role;
+  let roles;
   try {
     ingredients = candidate.ingredients.map(normalizeRecipeIngredient);
     tags = normalizeMealtimeTags(candidate.tags);
-    role = normalizeRecipeRole(candidate.role);
+    roles = normalizeRecipeRoles(candidate.roles, candidate.role);
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid recipe metadata." }, { status: 400 });
   }
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     await client.query("INSERT INTO recipes (id, name, servings, instructions, prep_time_minutes, cook_time_minutes) VALUES ($1,$2,$3,$4,$5,$6)", [id, candidate.name.trim(), candidate.servings, candidate.instructions ?? "", candidate.prepTimeMinutes ?? null, candidate.cookTimeMinutes ?? null]);
     for (const ingredient of ingredients) await client.query("INSERT INTO ingredients (id, recipe_id, name, quantity, unit, allow_generic, required_brand, default_store) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", [newId(), id, ingredient.name, ingredient.quantity, ingredient.unit, ingredient.allowGeneric, ingredient.requiredBrand, ingredient.defaultStore]);
     for (const tag of tags) await client.query("INSERT INTO recipe_tags (recipe_id, tag) VALUES ($1, $2)", [id, tag]);
-    await client.query("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", [id, role]);
+    for (const role of roles) await client.query("INSERT INTO recipe_roles (recipe_id, role) VALUES ($1, $2)", [id, role]);
   });
   return NextResponse.json({ id }, { status: 201 });
 }
