@@ -38,5 +38,11 @@
 - Vitest/Vite emits an existing config-loader deprecation warning during tests.
 - No destructive operation is used by the migration; legacy rows remain available for compatibility.
 
+## Correction round 2 evidence
+- RED: `npm test -- --run tests/db-isolation.test.ts` failed with `duplicate key value violates unique constraint "meal_assignments_pkey"` when both the legacy ID and deterministic `legacy-<md5>` fallback were occupied.
+- GREEN focused: `npm test -- --run tests/db-isolation.test.ts` — passed, 1 file / 5 tests.
+- Collision safety: migration now reads legacy rows inside the transaction, preserves a free legacy ID, otherwise tries the deterministic fallback and then generates UUIDs until the assignment ID is unused; reruns detect `legacy_entry_id` and do not duplicate.
+- Source preservation: regression captures the known `meal_plan_entries` row before migration and asserts the same ID/date/recipe remains afterward, with fixture cleanup in `finally`.
+
 Implementation commit: `d5c434c6b2664cadf9ce8ba6945b8511adc9bdbd`
 Report commit: `b5a059062460d59dd635bf60fa1fd4a67c95bd89` (this hash contains the report; the final hash below only records the commit-hash annotation)

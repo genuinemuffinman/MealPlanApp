@@ -61,8 +61,11 @@ describe("database test isolation", () => {
     await query("DELETE FROM recipes WHERE id = $1", [recipeId]);
     try {
       await query("INSERT INTO recipes (id, household_id, name) VALUES ($1, 'migration-test', 'Legacy dinner')", [recipeId]);
-      await query("INSERT INTO meal_assignments (id, household_id, plan_date, meal_slot) VALUES ('legacy-entry-1', 'other-household', '2026-11-14', 'DINNER')");
+      await query("INSERT INTO meal_assignments (id, household_id, plan_date, meal_slot) VALUES ('legacy-entry-1', 'other-household', '2026-11-14', 'DINNER'), ('legacy-' || md5('migration-test:2026-11-15:legacy-entry-1'), 'other-household', '2026-11-13', 'DINNER')");
       await query("INSERT INTO meal_plan_entries (id, household_id, plan_date, recipe_id) VALUES ('legacy-entry-1', 'migration-test', '2026-11-15', $1)", [recipeId]);
+      const sourceBefore = await query<{ id: string; plan_date: string; recipe_id: string }>(
+        "SELECT id, plan_date::text, recipe_id FROM meal_plan_entries WHERE id = 'legacy-entry-1' AND household_id = 'migration-test'",
+      );
 
       await migrateLegacyMealPlanEntries();
       await migrateLegacyMealPlanEntries();
@@ -73,6 +76,13 @@ describe("database test isolation", () => {
       expect(meals.rows).toHaveLength(1);
       expect(meals.rows[0]).toMatchObject({ legacy_entry_id: "legacy-entry-1", slot: "DINNER", entree_recipe_id: recipeId });
       expect(meals.rows[0].id).not.toBe("legacy-entry-1");
+      expect(meals.rows[0].id).not.toBe("legacy-d99c9236dbd5f1392ef794e359219e77");
+      expect(meals.rows[0].id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(sourceBefore.rows).toEqual([{ id: "legacy-entry-1", plan_date: "2026-11-15", recipe_id: recipeId }]);
+      const sourceAfter = await query<{ id: string; plan_date: string; recipe_id: string }>(
+        "SELECT id, plan_date::text, recipe_id FROM meal_plan_entries WHERE id = 'legacy-entry-1' AND household_id = 'migration-test'",
+      );
+      expect(sourceAfter.rows).toEqual(sourceBefore.rows);
       const roleRows = await query<{ role: string }>("SELECT role FROM recipe_roles WHERE recipe_id = $1", [recipeId]);
       expect(roleRows.rows).toEqual([{ role: "ENTREE" }]);
     } finally {
