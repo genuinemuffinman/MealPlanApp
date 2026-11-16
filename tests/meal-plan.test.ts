@@ -8,6 +8,7 @@ vi.mock("@/lib/domain", async (importOriginal) => ({
 }));
 
 import { GET } from "@/app/api/meal-plan/route";
+import { runMultiMealDataMigrations } from "@/lib/migrations";
 import { MEAL_SLOTS, normalizeMealComponents, normalizeMealSlot } from "@/lib/domain";
 
 describe("meal plan date mapping", () => {
@@ -57,5 +58,16 @@ describe("meal plan date mapping", () => {
       { recipeId: "side", role: "SIDE" },
       { recipeId: "side", role: "SIDE" },
     ])).toThrow(/duplicate side/i);
+  });
+
+  it("defines an additive, idempotent Dinner migration for legacy rows", async () => {
+    await runMultiMealDataMigrations(query);
+    const migrationSql = query.mock.calls.at(-1)?.[0] as string;
+    expect(migrationSql).toContain("INSERT INTO recipe_roles");
+    expect(migrationSql).toContain("ON CONFLICT (recipe_id, role) DO NOTHING");
+    expect(migrationSql).toContain("INSERT INTO meal_assignments");
+    expect(migrationSql).toContain("'DINNER'");
+    expect(migrationSql).toContain("ON CONFLICT (household_id, plan_date, meal_slot)");
+    expect(migrationSql).toContain("meal_assignments.entree_recipe_id");
   });
 });

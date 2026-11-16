@@ -1,4 +1,5 @@
 import { Pool, type QueryResultRow } from "pg";
+import { runMultiMealDataMigrations } from "@/lib/migrations";
 
 const DEFAULT_TEST_SCHEMA = "mealplan_test";
 const UNSAFE_SCHEMA_NAMES = new Set(["", "public", "pg_catalog", "information_schema"]);
@@ -101,6 +102,35 @@ async function ensureSchema() {
           recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL,
           UNIQUE(household_id, plan_date)
         );
+        CREATE TABLE IF NOT EXISTS recipe_tags (
+          recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+          tag TEXT NOT NULL CHECK (tag IN ('BREAKFAST', 'LUNCH', 'DINNER')),
+          PRIMARY KEY (recipe_id, tag)
+        );
+        CREATE INDEX IF NOT EXISTS recipe_tags_tag_idx ON recipe_tags(tag);
+        CREATE TABLE IF NOT EXISTS recipe_roles (
+          recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+          role TEXT NOT NULL CHECK (role IN ('ENTREE', 'SIDE')),
+          PRIMARY KEY (recipe_id, role)
+        );
+        CREATE INDEX IF NOT EXISTS recipe_roles_role_idx ON recipe_roles(role);
+        CREATE TABLE IF NOT EXISTS meal_assignments (
+          id TEXT PRIMARY KEY,
+          household_id TEXT NOT NULL DEFAULT 'default',
+          plan_date DATE NOT NULL,
+          meal_slot TEXT NOT NULL CHECK (meal_slot IN ('BREAKFAST', 'LUNCH', 'DINNER')),
+          entree_recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL,
+          UNIQUE (household_id, plan_date, meal_slot)
+        );
+        CREATE INDEX IF NOT EXISTS meal_assignments_date_idx ON meal_assignments(household_id, plan_date);
+        CREATE TABLE IF NOT EXISTS meal_sides (
+          meal_assignment_id TEXT NOT NULL REFERENCES meal_assignments(id) ON DELETE CASCADE,
+          position INTEGER NOT NULL CHECK (position >= 0),
+          recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE RESTRICT,
+          PRIMARY KEY (meal_assignment_id, position),
+          UNIQUE (meal_assignment_id, recipe_id)
+        );
+        CREATE INDEX IF NOT EXISTS meal_sides_recipe_idx ON meal_sides(recipe_id);
         CREATE TABLE IF NOT EXISTS grocery_list_items (
           id TEXT PRIMARY KEY,
           household_id TEXT NOT NULL DEFAULT 'default',
@@ -123,6 +153,7 @@ async function ensureSchema() {
         );
         ALTER TABLE grocery_item_states ADD COLUMN IF NOT EXISTS cleared BOOLEAN NOT NULL DEFAULT FALSE;
       `);
+      await runMultiMealDataMigrations(pool.query.bind(pool));
     })().catch((error) => { schemaReady = undefined; throw error; });
   }
   return schemaReady;
