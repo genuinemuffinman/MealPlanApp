@@ -17,9 +17,9 @@ describe("day meal editor UI contract", () => {
   });
 
   it("filters entree and side options by recipe role while allowing dual-role recipes in both", () => {
-    expect(mealPlanSource).toContain('const recipeOptions = (role: RecipeRole) => recipes.filter(recipe => (recipe.roles?.length ? recipe.roles : ["ENTREE"]).includes(role)).map');
-    expect(mealPlanSource).toContain('{recipeOptions("ENTREE")}');
-    expect(mealPlanSource).toContain('{recipeOptions("SIDE")}');
+    expect(mealPlanSource).toContain('const recipeOptions = (role: RecipeRole, selectedId: string | null) => recipes.filter(recipe =>');
+    expect(mealPlanSource).toContain('recipeOptions("ENTREE", draft[slot].entreeRecipeId)');
+    expect(mealPlanSource).toContain('recipeOptions("SIDE", sideId)');
     expect(mealPlanSource).toContain('recipes.some(recipe => recipe.tags?.includes(slot as RecipeTag))');
   });
 
@@ -33,9 +33,21 @@ describe("day meal editor UI contract", () => {
   });
 
   it("keeps role filtering separate from tag-based recommendations", () => {
-    expect(mealPlanSource).toContain('const recipeOptions = (role: RecipeRole) => recipes.filter(recipe =>');
+    expect(mealPlanSource).toContain('const recipeOptions = (role: RecipeRole, selectedId: string | null) => recipes.filter(recipe =>');
     expect(mealPlanSource).toContain('recipes.some(recipe => recipe.tags?.includes(slot as RecipeTag))');
     expect(mealPlanSource).toContain("recommendations are hints; all recipes remain available");
+  });
+
+  it("preserves stale selected entree assignments as disabled visible options", () => {
+    expect(mealPlanSource).toContain('Current selection: ${recipe.name} (role mismatch)');
+    expect(mealPlanSource).toContain('disabled={roleMismatch}');
+    expect(mealPlanSource).toContain('draft[slot].entreeRecipeId');
+  });
+
+  it("preserves stale selected side assignments as disabled visible options", () => {
+    expect(mealPlanSource).toContain('Current selection: ${recipe.name} (role mismatch)');
+    expect(mealPlanSource).toContain('recipeOptions("SIDE", sideId)');
+    expect(mealPlanSource).toContain('disabled={roleMismatch}');
   });
 
   it("manages dialog focus and prevents duplicate saves", () => {
