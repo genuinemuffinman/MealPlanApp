@@ -10,10 +10,17 @@ describe("day meal editor UI contract", () => {
     expect(mealPlanSource).toContain('slot[0] + slot.slice(1).toLowerCase()');
     expect(mealPlanSource).toContain('Set meals');
     expect(mealPlanSource).toContain('aria-label={`${slot} entrée`}');
-    expect(mealPlanSource).toContain('Add another side');
+    expect(mealPlanSource).toContain('Add a Side');
     expect(mealPlanSource).toContain('aria-label={`${slot} remove side ${sideIndex + 1}`}');
     expect(mealPlanSource).toContain('Recommended for');
     expect(mealPlanSource).toContain('role="dialog"');
+  });
+
+  it("filters entree and side options by recipe role while allowing dual-role recipes in both", () => {
+    expect(mealPlanSource).toContain('const recipeOptions = (role: RecipeRole) => recipes.filter(recipe => (recipe.roles?.length ? recipe.roles : ["ENTREE"]).includes(role)).map');
+    expect(mealPlanSource).toContain('{recipeOptions("ENTREE")}');
+    expect(mealPlanSource).toContain('{recipeOptions("SIDE")}');
+    expect(mealPlanSource).toContain('recipes.some(recipe => recipe.tags?.includes(slot as RecipeTag))');
   });
 
   it("keeps draft changes local until Save and preserves the dialog on save errors", () => {
@@ -25,9 +32,9 @@ describe("day meal editor UI contract", () => {
     expect(mealPlanSource).toContain('event.target === event.currentTarget');
   });
 
-  it("keeps every recipe available while using metadata only for recommendations", () => {
-    expect(mealPlanSource).toContain("const recipeOptions = () => recipes.map");
-    expect(mealPlanSource).not.toContain("recipes.filter(recipe => recipe.roles");
+  it("keeps role filtering separate from tag-based recommendations", () => {
+    expect(mealPlanSource).toContain('const recipeOptions = (role: RecipeRole) => recipes.filter(recipe =>');
+    expect(mealPlanSource).toContain('recipes.some(recipe => recipe.tags?.includes(slot as RecipeTag))');
     expect(mealPlanSource).toContain("recommendations are hints; all recipes remain available");
   });
 
