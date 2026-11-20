@@ -16,6 +16,7 @@ import {
   normalizeMealSlot,
   normalizeRecipeRole,
   comparePlannedRecipes,
+  tenDates,
 } from "@/lib/domain";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +55,7 @@ export const stores = [...STORE_CODES, "UNASSIGNED"] as const;
 export type QueryExecutor = <T extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]) => Promise<{ rows: T[] }>;
 
 export async function getGroceryListResponse(runQuery: QueryExecutor = query, includeCleared = false) {
+  const dates = tenDates();
   const planned = await runQuery<GroceryListRow>(`WITH components AS (
     SELECT a.plan_date, a.meal_slot, 'ENTREE'::text AS component_type, 0 AS component_position, a.entree_recipe_id AS recipe_id
     FROM meal_assignments a WHERE a.household_id = 'default' AND a.entree_recipe_id IS NOT NULL
@@ -63,7 +65,7 @@ export async function getGroceryListResponse(runQuery: QueryExecutor = query, in
   )
   SELECT c.plan_date, c.meal_slot, c.component_type, c.component_position, r.id AS recipe_id, r.name AS recipe_name, r.servings AS recipe_servings, i.name AS ingredient_name, i.quantity AS ingredient_quantity, i.unit AS ingredient_unit, i.allow_generic, i.required_brand, i.default_store
   FROM components c JOIN recipes r ON r.id = c.recipe_id JOIN ingredients i ON i.recipe_id = r.id
-  WHERE r.household_id = 'default' ORDER BY c.plan_date, CASE c.meal_slot WHEN 'BREAKFAST' THEN 0 WHEN 'LUNCH' THEN 1 WHEN 'DINNER' THEN 2 ELSE 3 END, CASE c.component_type WHEN 'ENTREE' THEN 0 ELSE 1 END, c.component_position, r.id, i.id`);
+  WHERE r.household_id = 'default' AND c.plan_date BETWEEN $1 AND $2 ORDER BY c.plan_date, CASE c.meal_slot WHEN 'BREAKFAST' THEN 0 WHEN 'LUNCH' THEN 1 WHEN 'DINNER' THEN 2 ELSE 3 END, CASE c.component_type WHEN 'ENTREE' THEN 0 ELSE 1 END, c.component_position, r.id, i.id`, [dates[0], dates[9]]);
   const pantry = await runQuery<PantryRow>(`SELECT name, quantity, unit, location, expiry_date AS "expiryDate", allow_generic, required_brand FROM pantry_items WHERE household_id = 'default' ORDER BY id`);
   const preferences = await runQuery<{ defaults: unknown }>("SELECT defaults FROM household_store_preferences WHERE household_id = 'default'");
   const manual = await runQuery<{ id: string; name: string; quantity: number | string; unit: string; store: StoreCode | null; note: string; purchased: boolean }>("SELECT id, name, quantity, unit, store, note, purchased FROM grocery_list_items WHERE household_id = 'default' ORDER BY created_at, id");
