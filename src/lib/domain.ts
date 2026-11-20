@@ -3,6 +3,16 @@ export type StoreCode = typeof STORE_CODES[number];
 export type StoreAssignment = StoreCode | "UNASSIGNED";
 export type HouseholdStorePreferences = { defaultStore: StoreCode | null };
 
+export const MEAL_SLOTS = ["BREAKFAST", "LUNCH", "DINNER"] as const;
+export type MealSlot = typeof MEAL_SLOTS[number];
+export const MEAL_SLOT_ORDER: Record<MealSlot, number> = { BREAKFAST: 0, LUNCH: 1, DINNER: 2 };
+export const RECIPE_ROLES = ["ENTREE", "SIDE"] as const;
+export type RecipeRole = typeof RECIPE_ROLES[number];
+export const RECIPE_ROLE_ORDER: Record<RecipeRole, number> = { ENTREE: 0, SIDE: 1 };
+export const MEALTIME_TAGS = MEAL_SLOTS;
+export type MealtimeTag = typeof MEALTIME_TAGS[number];
+export type MealComponent = { recipeId: string; role: RecipeRole; position: number };
+
 export type IngredientInput = {
   name: string;
   quantity: number;
@@ -12,10 +22,10 @@ export type IngredientInput = {
   defaultStore?: StoreCode | null;
 };
 export type RecipeIngredient = IngredientInput;
-export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[] };
-export type PlannedRecipe = { id: string; name: string; servings: number; ingredients: IngredientInput[]; plannedServings?: number };
-export type PantryInput = { name: string; quantity: number; unit: string; location: string; expiryDate?: string; allowGeneric?: boolean; requiredBrand?: string | null };
-export type GroceryItem = {
+export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[]; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null; tags?: unknown; roles?: unknown; role?: unknown };
+export type PlannedRecipe = { id: string; name: string; servings: number; ingredients: IngredientInput[]; plannedServings?: number; scheduledDate?: string; mealSlot?: MealSlot; componentType?: RecipeRole; componentPosition?: number };
+export type PantryInput = { name: string; quantity: number; unit: string; location: string; expiryDate?: string | Date | null; allowGeneric?: boolean; requiredBrand?: string | null };
+export type GeneratedGroceryItem = {
   key: string;
   name: string;
   quantity: number;
@@ -24,7 +34,86 @@ export type GroceryItem = {
   requiredBrand: string | null;
   store: StoreAssignment;
   recipeNames: string[];
+  source: "generated";
+  purchased: boolean;
 };
+export type ManualGroceryItem = {
+  id: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  store: StoreAssignment;
+  note: string;
+  purchased: boolean;
+  source: "manual";
+};
+export type GroceryItem = GeneratedGroceryItem | ManualGroceryItem;
+
+function normalizeEnumValue(value: unknown, values: readonly string[], label: string, fallback?: string): string {
+  if (value == null || value === "") {
+    if (fallback !== undefined) return fallback;
+    throw new Error(`${label} is required.`);
+  }
+  if (typeof value !== "string") throw new Error(`Invalid ${label}: ${String(value)}`);
+  const normalized = value.trim().toUpperCase();
+  if (!values.includes(normalized)) throw new Error(`Invalid ${label}: ${String(value)}`);
+  return normalized;
+}
+
+export function normalizeMealSlot(value: unknown): MealSlot {
+  return normalizeEnumValue(value, MEAL_SLOTS, "meal slot") as MealSlot;
+}
+
+export function normalizeRecipeRole(value?: unknown): RecipeRole {
+  return normalizeEnumValue(value, RECIPE_ROLES, "recipe role", "ENTREE") as RecipeRole;
+}
+
+export function normalizeRecipeRoles(value?: unknown, legacyRole?: unknown): RecipeRole[] {
+  if (value === undefined) return [normalizeRecipeRole(legacyRole)];
+  if (!Array.isArray(value)) throw new Error("Recipe roles must be an array.");
+  const roles = value.map(role => normalizeEnumValue(role, RECIPE_ROLES, "recipe role") as RecipeRole);
+  if (new Set(roles).size !== roles.length) throw new Error("Duplicate recipe roles are not allowed.");
+  return roles.length === 0 ? ["ENTREE"] : roles;
+}
+
+export function normalizeMealtimeTags(value?: unknown): MealtimeTag[] {
+  if (value == null) return [];
+  if (!Array.isArray(value)) throw new Error("Mealtime tags must be an array.");
+  return Array.from(new Set(value.map(tag => normalizeEnumValue(tag, MEALTIME_TAGS, "mealtime tag") as MealtimeTag)));
+}
+
+export function normalizeMealComponents(value: unknown): MealComponent[] {
+  if (!Array.isArray(value)) throw new Error("Meal components must be an array.");
+  const sideRecipeIds = new Set<string>();
+  return value.map((component, position) => {
+    if (!component || typeof component !== "object" || Array.isArray(component)) {
+      throw new Error("Meal component must be an object.");
+    }
+    const input = component as Record<string, unknown>;
+    if (typeof input.recipeId !== "string" || !input.recipeId.trim()) throw new Error("Meal component recipe ID is required.");
+    if (input.position !== undefined && (!Number.isInteger(input.position) || (input.position as number) < 0)) {
+      throw new Error("Meal component position must be a non-negative integer.");
+    }
+    const recipeId = input.recipeId.trim();
+    const role = normalizeRecipeRole(input.role);
+    if (role === "SIDE") {
+      if (sideRecipeIds.has(recipeId)) throw new Error("Duplicate side recipe IDs are not allowed.");
+      sideRecipeIds.add(recipeId);
+    }
+    return { recipeId, role, position: input.position === undefined ? position : input.position as number };
+  });
+}
+
+export function normalizeDateOnly(value: Date | string | null | undefined): string {
+  if (value == null) return "";
+  if (value instanceof Date) {
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    const day = String(value.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+  return String(value).slice(0, 10);
+}
 
 export function normalizeIngredientName(name: string): string {
   return name.trim().replace(/\s+/g, " ").toLowerCase();
@@ -32,6 +121,21 @@ export function normalizeIngredientName(name: string): string {
 
 function isStoreCode(value: unknown): value is StoreCode {
   return typeof value === "string" && STORE_CODES.includes(value as StoreCode);
+}
+
+export function normalizeManualGroceryItem(input: unknown): Omit<ManualGroceryItem, "id" | "source" | "purchased"> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Grocery item must be an object.");
+  const value = input as Record<string, unknown>;
+  const name = typeof value.name === "string" ? value.name.trim().replace(/\s+/g, " ") : "";
+  if (!name) throw new Error("Grocery item name is required.");
+  if (typeof value.quantity !== "number" || !Number.isFinite(value.quantity) || value.quantity < 0) throw new Error("Grocery item quantity must be a finite number zero or greater.");
+  const storeValue = value.store == null || value.store === "" ? "UNASSIGNED" : typeof value.store === "string" ? value.store.trim() : value.store;
+  if (storeValue !== "UNASSIGNED" && !isStoreCode(storeValue)) throw new Error(`Invalid store code: ${String(storeValue)}`);
+  const unit = value.unit == null ? "" : typeof value.unit === "string" ? value.unit.trim().replace(/\s+/g, " ") : null;
+  const note = value.note == null ? "" : typeof value.note === "string" ? value.note.trim().replace(/\s+/g, " ") : null;
+  if (unit === null) throw new Error("Grocery item unit must be a string.");
+  if (note === null) throw new Error("Grocery item note must be a string.");
+  return { name, quantity: value.quantity, unit, store: storeValue as StoreAssignment, note };
 }
 
 export function normalizeRecipeIngredient(input: Omit<IngredientInput, "defaultStore"> & { defaultStore?: unknown }): IngredientInput {
@@ -92,49 +196,45 @@ function resolveStore(ingredient: IngredientInput, householdDefaults: HouseholdS
   return "UNASSIGNED";
 }
 
-export function buildGroceryList(
-  recipes: PlannedRecipe[],
-  pantry: PantryInput[],
-  householdDefaults: HouseholdStorePreferences | Partial<Record<StoreCode, StoreCode | null>>,
-): GroceryItem[] {
-  const aggregated = new Map<string, GroceryItem>();
-  for (const recipe of recipes) {
+export function comparePlannedRecipes(a: PlannedRecipe, b: PlannedRecipe): number {
+  const dateCompare = (a.scheduledDate ?? "9999-99-99").localeCompare(b.scheduledDate ?? "9999-99-99");
+  if (dateCompare) return dateCompare;
+  const slotCompare = MEAL_SLOT_ORDER[a.mealSlot ?? "DINNER"] - MEAL_SLOT_ORDER[b.mealSlot ?? "DINNER"];
+  if (slotCompare) return slotCompare;
+  const roleCompare = RECIPE_ROLE_ORDER[a.componentType ?? "ENTREE"] - RECIPE_ROLE_ORDER[b.componentType ?? "ENTREE"];
+  if (roleCompare) return roleCompare;
+  const positionCompare = (a.componentPosition ?? 0) - (b.componentPosition ?? 0);
+  return positionCompare || a.id.localeCompare(b.id);
+}
+
+export function buildGroceryList(recipes: PlannedRecipe[], pantry: PantryInput[], householdDefaults: HouseholdStorePreferences | Partial<Record<StoreCode, StoreCode | null>>): GroceryItem[] {
+  const aggregated = new Map<string, GeneratedGroceryItem>();
+  const remainingPantry = pantry.map(stock => Math.max(0, stock.quantity));
+  const orderedRecipes = [...recipes].sort(comparePlannedRecipes);
+  for (const recipe of orderedRecipes) {
     const multiplier = recipe.plannedServings === undefined ? 1 : recipe.plannedServings / recipe.servings;
     for (const ingredient of recipe.ingredients) {
-      const name = normalizeIngredientName(ingredient.name);
-      const unit = normalizeUnit(ingredient.unit);
-      const allowGeneric = ingredient.allowGeneric ?? true;
-      const requiredBrand = allowGeneric ? null : normalizeBrand(ingredient.requiredBrand);
+      const name = normalizeIngredientName(ingredient.name); const unit = normalizeUnit(ingredient.unit);
+      const allowGeneric = ingredient.allowGeneric ?? true; const requiredBrand = allowGeneric ? null : normalizeBrand(ingredient.requiredBrand);
       const store = resolveStore(ingredient, householdDefaults);
+      let needed = ingredient.quantity * multiplier;
+      for (let index = 0; index < pantry.length && needed > 0; index += 1) {
+        const stock = pantry[index];
+        const expiryDate = normalizeDateOnly(stock.expiryDate);
+        if (expiryDate && recipe.scheduledDate && expiryDate < recipe.scheduledDate) continue;
+        if (normalizeIngredientName(stock.name) !== name || normalizeUnit(stock.unit) !== unit) continue;
+        const stockBrand = normalizeBrand(stock.requiredBrand);
+        if (requiredBrand ? stockBrand !== requiredBrand : (!allowGeneric && stockBrand !== null)) continue;
+        const allocation = Math.min(needed, remainingPantry[index]); needed -= allocation; remainingPantry[index] -= allocation;
+      }
+      if (needed <= 0) continue;
       const key = [name, unit, allowGeneric ? "generic" : "strict", requiredBrand ?? "", store].join("|");
       const existing = aggregated.get(key);
-      if (existing) {
-        existing.quantity += ingredient.quantity * multiplier;
-        if (!existing.recipeNames.includes(recipe.name)) existing.recipeNames.push(recipe.name);
-      } else {
-        aggregated.set(key, { key, name, quantity: ingredient.quantity * multiplier, unit, allowGeneric, requiredBrand, store, recipeNames: [recipe.name] });
-      }
+      if (existing) { existing.quantity += needed; if (!existing.recipeNames.includes(recipe.name)) existing.recipeNames.push(recipe.name); }
+      else aggregated.set(key, { key, name, quantity: needed, unit, allowGeneric, requiredBrand, store, recipeNames: [recipe.name], source: "generated", purchased: false });
     }
   }
-
-  const remainingPantry = pantry.map(stock => Math.max(0, stock.quantity));
-  aggregated.forEach(item => {
-    let remaining = item.quantity;
-    for (let index = 0; index < pantry.length; index += 1) {
-      const stock = pantry[index];
-      if (normalizeIngredientName(stock.name) !== item.name || normalizeUnit(stock.unit) !== item.unit) continue;
-      const stockBrand = normalizeBrand(stock.requiredBrand);
-      if (item.requiredBrand ? stockBrand !== item.requiredBrand : (!item.allowGeneric && stockBrand !== null)) continue;
-      const allocation = Math.min(remaining, remainingPantry[index]);
-      remaining -= allocation;
-      remainingPantry[index] -= allocation;
-      if (remaining <= 0) break;
-    }
-    item.quantity = roundQuantity(Math.max(0, remaining));
-  });
-  const result: GroceryItem[] = [];
-  aggregated.forEach(item => { if (item.quantity > 0) result.push(item); });
-  return result;
+  const result: GroceryItem[] = []; aggregated.forEach(item => { item.quantity = roundQuantity(item.quantity); if (item.quantity > 0) result.push(item); }); return result;
 }
 
 function roundQuantity(value: number): number {
@@ -143,11 +243,19 @@ function roundQuantity(value: number): number {
 
 export function validateRecipe(input: RecipeInput) {
   const errors: Record<string, string> = {};
-  if (!input.name?.trim()) errors.name = "Recipe name is required.";
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { recipe: "Recipe must be an object." };
+  if (typeof input.name !== "string" || !input.name.trim()) errors.name = "Recipe name is required.";
   if (!Number.isInteger(input.servings) || input.servings < 1) errors.servings = "Servings must be a positive whole number.";
-  if (!input.ingredients?.length) errors.ingredients = "Add at least one ingredient.";
-  input.ingredients?.forEach((ingredient, index) => {
-    if (!ingredient.name?.trim()) errors[`ingredient-${index}`] = "Ingredient name is required.";
+  if (input.prepTimeMinutes !== undefined && input.prepTimeMinutes !== null && (!Number.isInteger(input.prepTimeMinutes) || input.prepTimeMinutes < 0)) errors.prepTimeMinutes = "Prep time must be a non-negative whole number.";
+  if (input.cookTimeMinutes !== undefined && input.cookTimeMinutes !== null && (!Number.isInteger(input.cookTimeMinutes) || input.cookTimeMinutes < 0)) errors.cookTimeMinutes = "Cook time must be a non-negative whole number.";
+  if (!Array.isArray(input.ingredients) || !input.ingredients.length) errors.ingredients = "Add at least one ingredient.";
+  if (!Array.isArray(input.ingredients)) return errors;
+  input.ingredients.forEach((ingredient, index) => {
+    if (!ingredient || typeof ingredient !== "object" || Array.isArray(ingredient)) {
+      errors[`ingredient-${index}`] = "Ingredient must be an object.";
+      return;
+    }
+    if (typeof ingredient.name !== "string" || !ingredient.name.trim()) errors[`ingredient-${index}`] = "Ingredient name is required.";
     if (!Number.isFinite(ingredient.quantity) || ingredient.quantity < 0) errors[`quantity-${index}`] = "Quantity must be zero or greater.";
   });
   return errors;
@@ -158,6 +266,9 @@ export function validatePantry(input: PantryInput) {
   if (!input.name?.trim()) errors.name = "Item name is required.";
   if (!Number.isFinite(input.quantity) || input.quantity < 0) errors.quantity = "Quantity must be zero or greater.";
   if (!input.location) errors.location = "Choose a location.";
+  if (input.allowGeneric !== undefined && typeof input.allowGeneric !== "boolean") errors.allowGeneric = "Allow generic must be a boolean.";
+  if (input.requiredBrand !== undefined && input.requiredBrand !== null && typeof input.requiredBrand !== "string") errors.requiredBrand = "Brand must be text.";
+  if (input.allowGeneric === false && (typeof input.requiredBrand !== "string" || !input.requiredBrand.trim())) errors.requiredBrand = "Brand is required when generic substitutions are not allowed.";
   return errors;
 }
 

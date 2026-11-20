@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest",
+    "test": "NODE_ENV=test vitest",
     "test:e2e": "playwright test"
   },
   "dependencies": {

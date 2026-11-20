@@ -8,10 +8,58 @@ import {
   validateRecipe,
   normalizeRecipeIngredient,
   validateStorePreferences,
+  normalizeDateOnly,
+  MEAL_SLOTS,
+  RECIPE_ROLES,
+  MEALTIME_TAGS,
+  normalizeMealSlot,
+  normalizeRecipeRole,
+  normalizeRecipeRoles,
+  normalizeMealtimeTags,
+  normalizeMealComponents,
 } from "@/lib/domain";
 import { mapGroceryListRows } from "@/app/api/grocery-list/route";
 
 describe("alpha domain rules", () => {
+  it("normalizes fixed meal slots and rejects invalid runtime values", () => {
+    expect(MEAL_SLOTS).toEqual(["BREAKFAST", "LUNCH", "DINNER"]);
+    expect(normalizeMealSlot(" lunch ")).toBe("LUNCH");
+    expect(() => normalizeMealSlot("BRUNCH" as never)).toThrow(/meal slot/i);
+    expect(() => normalizeMealSlot(null as never)).toThrow(/meal slot/i);
+  });
+
+  it("normalizes recipe roles with an entree default", () => {
+    expect(RECIPE_ROLES).toEqual(["ENTREE", "SIDE"]);
+    expect(normalizeRecipeRole()).toBe("ENTREE");
+    expect(normalizeRecipeRole(" side ")).toBe("SIDE");
+    expect(() => normalizeRecipeRole("SNACK" as never)).toThrow(/recipe role/i);
+  });
+
+  it("normalizes an explicitly empty recipe roles array to the entree default", () => {
+    expect(normalizeRecipeRoles([])).toEqual(["ENTREE"]);
+  });
+
+  it("normalizes empty, unique mealtime tags and rejects malformed values", () => {
+    expect(MEALTIME_TAGS).toEqual(MEAL_SLOTS);
+    expect(normalizeMealtimeTags()).toEqual([]);
+    expect(normalizeMealtimeTags(["breakfast", " BREAKFAST ", "DINNER"])).toEqual(["BREAKFAST", "DINNER"]);
+    expect(() => normalizeMealtimeTags(["BRUNCH"] as never)).toThrow(/mealtime/i);
+    expect(() => normalizeMealtimeTags("DINNER" as never)).toThrow(/mealtime/i);
+  });
+
+  it("defaults component roles and preserves ordered side components", () => {
+    expect(normalizeMealComponents([
+      { recipeId: "entree" },
+      { recipeId: "side-b", role: "side" },
+      { recipeId: "side-a", role: "SIDE" },
+    ])).toEqual([
+      { recipeId: "entree", role: "ENTREE", position: 0 },
+      { recipeId: "side-b", role: "SIDE", position: 1 },
+      { recipeId: "side-a", role: "SIDE", position: 2 },
+    ]);
+    expect(() => normalizeMealComponents([{ recipeId: 42 }] as never)).toThrow(/recipe id/i);
+    expect(() => normalizeMealComponents([{ recipeId: "a", role: "SIDE", position: "x" }] as never)).toThrow(/position/i);
+  });
   it("requires a recipe name and ingredient", () => {
     expect(Object.keys(validateRecipe({ name: "", servings: 0, instructions: "", ingredients: [] })).length).toBeGreaterThan(0);
     expect(Object.keys(validateRecipe({ name: "Soup", servings: 4, instructions: "", ingredients: [{ name: "salt", quantity: 1, unit: "tsp" }] }))).toHaveLength(0);
@@ -20,9 +68,18 @@ describe("alpha domain rules", () => {
     expect(Object.keys(validatePantry({ name: "rice", quantity: 1.5, unit: "lb", location: "PANTRY" }))).toHaveLength(0);
     expect(validatePantry({ name: "rice", quantity: -1, unit: "lb", location: "PANTRY" })).toHaveProperty("quantity");
   });
+  it("requires a nonblank brand only when generic substitutions are disallowed", () => {
+    expect(validatePantry({ name: "beans", quantity: 1, unit: "can", location: "PANTRY", allowGeneric: false })).toHaveProperty("requiredBrand");
+    expect(validatePantry({ name: "beans", quantity: 1, unit: "can", location: "PANTRY", allowGeneric: false, requiredBrand: "  Brand A  " })).not.toHaveProperty("requiredBrand");
+    expect(validatePantry({ name: "beans", quantity: 1, unit: "can", location: "PANTRY", allowGeneric: true, requiredBrand: "Brand A" })).not.toHaveProperty("requiredBrand");
+  });
   it("generates exactly ten consecutive dates", () => {
     const dates = tenDates(new Date("2026-01-01T12:00:00Z"));
     expect(dates).toHaveLength(10); expect(dates[0]).toBe("2026-01-01"); expect(dates[9]).toBe("2026-01-10");
+  });
+  it("preserves the local calendar date for PostgreSQL Date-only values", () => {
+    const localMidnight = new Date(2026, 10, 15, 0, 0, 0, 0);
+    expect(normalizeDateOnly(localMidnight)).toBe("2026-11-15");
   });
 
   it("accepts supported store codes and rejects invalid store codes at the type boundary", () => {
@@ -119,7 +176,84 @@ describe("alpha domain rules", () => {
       { plan_date: "2026-01-01", recipe_id: "r1", recipe_name: "Chili", recipe_servings: 2, ingredient_name: "Beans", ingredient_quantity: "2", ingredient_unit: "cans", allow_generic: true, required_brand: null, default_store: null },
       { plan_date: "2026-01-02", recipe_id: null, recipe_name: null, recipe_servings: null, ingredient_name: null, ingredient_quantity: null, ingredient_unit: null, allow_generic: null, required_brand: null, default_store: null },
     ]);
-    expect(mapped).toEqual([{ id: "r1", name: "Chili", servings: 2, plannedServings: undefined, ingredients: [{ name: "Beans", quantity: 2, unit: "cans", allowGeneric: true, requiredBrand: null, defaultStore: null }] }]);
+    expect(mapped).toEqual([{ id: "r1", name: "Chili", servings: 2, plannedServings: undefined, scheduledDate: "2026-01-01", ingredients: [{ name: "Beans", quantity: 2, unit: "cans", allowGeneric: true, requiredBrand: null, defaultStore: null }] }]);
+  });
+
+  it("orders entrée before side when IDs sort in the opposite direction", () => {
+    const recipes = [
+      { id: "a-side", name: "Side", servings: 1, scheduledDate: "2026-01-01", mealSlot: "BREAKFAST" as const, componentType: "SIDE" as const, componentPosition: 0, ingredients: [{ name: "beans", quantity: 1, unit: "can" }] },
+      { id: "z-entree", name: "Entrée", servings: 1, scheduledDate: "2026-01-01", mealSlot: "BREAKFAST" as const, componentType: "ENTREE" as const, componentPosition: 0, ingredients: [{ name: "beans", quantity: 1, unit: "can" }] },
+    ];
+    expect(buildGroceryList(recipes, [{ name: "beans", quantity: 1, unit: "can", location: "PANTRY" }], {})).toMatchObject([
+      { name: "beans", quantity: 1, recipeNames: ["Side"] },
+    ]);
+  });
+
+  it("uses canonical slot and role order when mapping rows", () => {
+    const mapped = mapGroceryListRows([
+      { plan_date: "2026-01-01", meal_slot: "DINNER", component_type: "SIDE", component_position: 0, recipe_id: "a-side", recipe_name: "Side", recipe_servings: 1, ingredient_name: "beans", ingredient_quantity: 1, ingredient_unit: "can", allow_generic: true, required_brand: null, default_store: null },
+      { plan_date: "2026-01-01", meal_slot: "LUNCH", component_type: "ENTREE", component_position: 0, recipe_id: "z-lunch", recipe_name: "Lunch", recipe_servings: 1, ingredient_name: "beans", ingredient_quantity: 1, ingredient_unit: "can", allow_generic: true, required_brand: null, default_store: null },
+      { plan_date: "2026-01-01", meal_slot: "DINNER", component_type: "ENTREE", component_position: 0, recipe_id: "z-dinner", recipe_name: "Dinner", recipe_servings: 1, ingredient_name: "beans", ingredient_quantity: 1, ingredient_unit: "can", allow_generic: true, required_brand: null, default_store: null },
+    ]);
+    expect(mapped.map(recipe => recipe.name)).toEqual(["Lunch", "Dinner", "Side"]);
+  });
+
+  it("allocates same-day component demand by role while respecting expiry, brand, and store", () => {
+    const recipes = [
+      { id: "a-side", name: "Side", servings: 1, scheduledDate: "2026-01-02", mealSlot: "LUNCH" as const, componentType: "SIDE" as const, componentPosition: 0, ingredients: [{ name: "milk", quantity: 1, unit: "carton", allowGeneric: false, requiredBrand: "Acme", defaultStore: "ALDI" as const }] },
+      { id: "z-entree", name: "Entrée", servings: 1, scheduledDate: "2026-01-02", mealSlot: "LUNCH" as const, componentType: "ENTREE" as const, componentPosition: 0, ingredients: [{ name: "milk", quantity: 1, unit: "carton", allowGeneric: false, requiredBrand: "Acme", defaultStore: "KROGER" as const }] },
+    ];
+    const pantry = [
+      { name: "milk", quantity: 1, unit: "carton", location: "FRIDGE", expiryDate: "2026-01-01", requiredBrand: "Acme" },
+      { name: "milk", quantity: 1, unit: "carton", location: "FRIDGE", expiryDate: "2026-01-02", requiredBrand: "Acme" },
+    ];
+    expect(buildGroceryList(recipes, pantry, {})).toEqual([
+      expect.objectContaining({ quantity: 1, store: "ALDI", recipeNames: ["Side"] }),
+    ]);
+  });
+
+  it("keeps empty component input empty and supports repeated side positions", () => {
+    expect(buildGroceryList([], [], {})).toEqual([]);
+    expect(buildGroceryList([
+      { id: "side-a", name: "A", servings: 1, mealSlot: "DINNER", componentType: "SIDE", componentPosition: 0, ingredients: [{ name: "salt", quantity: 1, unit: "tsp" }] },
+      { id: "side-b", name: "B", servings: 1, mealSlot: "DINNER", componentType: "SIDE", componentPosition: 1, ingredients: [{ name: "pepper", quantity: 1, unit: "tsp" }] },
+    ], [], {})).toHaveLength(2);
+  });
+
+  it("keeps every entrée and side component without collapsing repeated slots", async () => {
+    const { mapGroceryListRows } = await import("@/app/api/grocery-list/route");
+    const rows = [
+      { plan_date: "2026-01-01", meal_slot: "BREAKFAST" as const, component_type: "ENTREE" as const, component_position: 0, recipe_id: "r1", recipe_name: "Oats", recipe_servings: 1, ingredient_name: "oats", ingredient_quantity: 1, ingredient_unit: "cup", allow_generic: true, required_brand: null, default_store: null },
+      { plan_date: "2026-01-01", meal_slot: "BREAKFAST" as const, component_type: "SIDE" as const, component_position: 0, recipe_id: "r2", recipe_name: "Fruit", recipe_servings: 1, ingredient_name: "berries", ingredient_quantity: 1, ingredient_unit: "cup", allow_generic: true, required_brand: null, default_store: null },
+      { plan_date: "2026-01-01", meal_slot: "LUNCH" as const, component_type: "ENTREE" as const, component_position: 0, recipe_id: "r1", recipe_name: "Oats", recipe_servings: 1, ingredient_name: "oats", ingredient_quantity: 1, ingredient_unit: "cup", allow_generic: true, required_brand: null, default_store: null },
+    ];
+    const mapped = mapGroceryListRows(rows);
+    expect(mapped).toHaveLength(3);
+    expect(mapped.map(recipe => [recipe.name, recipe.scheduledDate, recipe.mealSlot, recipe.componentType])).toEqual([
+      ["Oats", "2026-01-01", "BREAKFAST", "ENTREE"], ["Fruit", "2026-01-01", "BREAKFAST", "SIDE"], ["Oats", "2026-01-01", "LUNCH", "ENTREE"],
+    ]);
+  });
+
+  it("keeps scheduled dates and does not use expired pantry stock for a meal", () => {
+    const mapped = mapGroceryListRows([
+      { plan_date: "2026-01-01", recipe_id: "r1", recipe_name: "Soup", recipe_servings: 1, ingredient_name: "beans", ingredient_quantity: "2", ingredient_unit: "cans", allow_generic: true, required_brand: null, default_store: null },
+      { plan_date: "2026-01-03", recipe_id: "r1", recipe_name: "Soup", recipe_servings: 1, ingredient_name: "beans", ingredient_quantity: "2", ingredient_unit: "cans", allow_generic: true, required_brand: null, default_store: null },
+    ]);
+    expect(mapped).toHaveLength(2);
+    expect(mapped.map(recipe => recipe.scheduledDate)).toEqual(["2026-01-01", "2026-01-03"]);
+    expect(buildGroceryList(mapped, [{ name: "beans", quantity: 2, unit: "cans", location: "PANTRY", expiryDate: "2026-01-02" }], {})).toMatchObject([{ quantity: 2 }]);
+  });
+
+  it("allows pantry stock expiring on the scheduled meal date", () => {
+    const recipe = { id: "r", name: "Soup", servings: 1, scheduledDate: "2026-01-01", ingredients: [{ name: "beans", quantity: 2, unit: "cans" }] };
+    expect(buildGroceryList([recipe], [{ name: "beans", quantity: 2, unit: "cans", location: "PANTRY", expiryDate: "2026-01-01" }], {})).toEqual([]);
+  });
+
+  it("normalizes PostgreSQL Date pantry expiry at the grocery API boundary", () => {
+    const recipe = { id: "r", name: "Dinner", servings: 1, scheduledDate: "2026-11-15", ingredients: [{ name: "ground beef", quantity: 1, unit: "lb" }] };
+    expect(buildGroceryList([recipe], [{ name: "ground beef", quantity: 1, unit: "lb", location: "PANTRY", expiryDate: new Date("2026-11-13T00:00:00Z") as never }], {})).toEqual([
+      expect.objectContaining({ name: "ground beef", quantity: 1 }),
+    ]);
   });
 
   it("uses ingredient store, then explicit household default, then UNASSIGNED", () => {
