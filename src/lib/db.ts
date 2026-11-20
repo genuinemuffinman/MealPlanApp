@@ -48,6 +48,14 @@ async function ensureSchema() {
           recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL,
           UNIQUE(household_id, plan_date)
         );
+        CREATE TABLE IF NOT EXISTS auth_sessions (
+          token_hash TEXT PRIMARY KEY,
+          household_id TEXT NOT NULL DEFAULT 'default',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          last_used_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          expires_at TIMESTAMPTZ NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS auth_sessions_expires_at_idx ON auth_sessions (expires_at);
       `);
     })().catch((error) => { schemaReady = undefined; throw error; });
   }

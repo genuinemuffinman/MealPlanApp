@@ -22,6 +22,9 @@ services:
     environment:
       DATABASE_URL: postgres://mealplan:${POSTGRES_PASSWORD:-change-this-alpha-password}@db:5432/mealplan
       NODE_ENV: production
+      MEALPLAN_ADMIN_USERNAME: ${MEALPLAN_ADMIN_USERNAME}
+      MEALPLAN_ADMIN_PASSWORD_HASH: ${MEALPLAN_ADMIN_PASSWORD_HASH}
+      MEALPLAN_SESSION_SECRET: ${MEALPLAN_SESSION_SECRET}
     ports:
       - "${APP_PORT:-3000}:3000"
 volumes:

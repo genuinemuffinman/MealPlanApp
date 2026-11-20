@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth";
 import { query } from "@/lib/db";
 import {
   STORE_CODES,
@@ -61,7 +62,9 @@ type PantryRow = Pick<PantryInput, "name" | "unit" | "location" | "expiryDate" |
 
 const stores = [...STORE_CODES, "UNASSIGNED"] as const;
 
-export async function GET() {
+export async function GET(request: Request) {
+  const unauthorized = await requireSession(request);
+  if (unauthorized) return unauthorized;
   const [planned, pantry, preferences] = await Promise.all([
     query<GroceryListRow>(`
       SELECT e.plan_date, r.id AS recipe_id, r.name AS recipe_name, r.servings AS recipe_servings,

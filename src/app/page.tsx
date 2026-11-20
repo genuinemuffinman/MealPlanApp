@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 
 type StoreCode = "KROGER" | "ALDI" | "WALMART" | "COSTCO" | "SAMS_CLUB";
 type StoreAssignment = StoreCode | "UNASSIGNED";
@@ -18,6 +19,7 @@ const blankIngredient = (): Ingredient => ({ name: "", quantity: 1, unit: "", al
 const prettyDate = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
 export default function Home() {
+  const router = useRouter();
   const [tab, setTab] = useState<"recipes" | "pantry" | "plan" | "grocery">("recipes");
   const [recipes, setRecipes] = useState<Recipe[]>([]); const [pantry, setPantry] = useState<PantryItem[]>([]); const [plan, setPlan] = useState<PlanDay[]>([]);
   const [grocery, setGrocery] = useState<GroceryItem[]>([]); const [stores, setStores] = useState<StoreAssignment[]>([...STORES, "UNASSIGNED"]); const [storeDefaults, setStoreDefaults] = useState<HouseholdStorePreferences>({ defaultStore: null });
@@ -25,6 +27,7 @@ export default function Home() {
 
   async function load() {
     const [r, p, m] = await Promise.all([fetch("/api/recipes"), fetch("/api/pantry"), fetch("/api/meal-plan")]);
+    if ([r, p, m].some((response) => response.status === 401)) { router.push("/login"); return; }
     if (r.ok) setRecipes(await r.json()); if (p.ok) setPantry(await p.json()); if (m.ok) setPlan(await m.json());
   }
   async function loadGrocery() {
@@ -41,7 +44,7 @@ export default function Home() {
 
   const selectTab = (next: typeof tab) => setTab(next);
   return <main className="shell">
-    <header className="hero"><div><p className="eyebrow">MEALPLAN / ALPHA</p><h1>Make the week easier.</h1><p className="subtitle">A private household workspace for recipes, pantry inventory, and a focused 10-day plan.</p></div><div className="status"><span className="dot" /> No-login homelab alpha</div></header>
+    <header className="hero"><div><p className="eyebrow">MEALPLAN / PRIVATE HOUSEHOLD</p><h1>Make the week easier.</h1><p className="subtitle">A secure household workspace for recipes, pantry inventory, and a focused 10-day plan.</p></div><div className="status"><span className="dot" /> Signed in <button className="text-button" type="button" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); router.push("/login"); }}>Sign out</button></div></header>
     {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
     <nav className="tabs" role="tablist" aria-label="Main sections">{([["recipes", "Recipes"], ["pantry", "Pantry"], ["plan", "10-day plan"], ["grocery", "Grocery List"]] as const).map(([key, label]) => <button role="tab" aria-selected={tab === key} className={tab === key ? "active" : ""} onClick={() => selectTab(key)} key={key}>{label}<span>{key === "recipes" ? recipes.length : key === "pantry" ? pantry.length : key === "grocery" ? grocery.length : 10}</span></button>)}</nav>
     {tab === "recipes" && <Recipes recipes={recipes} onCreate={(body) => create("/api/recipes", body)} />}

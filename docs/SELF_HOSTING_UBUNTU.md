@@ -1,6 +1,6 @@
 # Self-hosting on Ubuntu Server
 
-This alpha is designed for a private Ubuntu Server VM. It has **no login**. Anyone who can reach the exposed application port can read and modify the household data, so keep it on a trusted LAN/VPN or place it behind an authenticated reverse proxy before exposing it beyond the homelab.
+This alpha is designed for a private Ubuntu Server VM. It uses a configured administrator username/password and server-side sessions for the single household. Keep it on a trusted LAN/VPN or place it behind HTTPS and an authenticated reverse proxy before exposing it beyond the homelab.
 
 ## Prerequisites
 
@@ -28,11 +28,14 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-Edit `.env` and replace the example database password with a long random value:
+Edit `.env`, replace the example database password with a long random value, and set the administrator credentials. Generate the password hash and session secret with the included helper:
 
 ```bash
+node scripts/generate-password-hash.mjs 'a-long-administrator-password'
 nano .env
 ```
+
+Copy the two generated values into `.env`, set `MEALPLAN_ADMIN_USERNAME`, and keep `.env` readable only by the deployment operator.
 
 Start the application:
 
@@ -42,7 +45,7 @@ docker compose ps
 curl http://127.0.0.1:3000/api/health
 ```
 
-A healthy response is JSON containing `{"status":"ok"}`. From another machine, browse to `http://VM_IP:3000`.
+A healthy response is JSON containing `{"status":"ok"}`. The production session cookie is HTTPS-only: use the published port for local health checks, but terminate HTTPS at a reverse proxy and sign in through its `https://` URL.
 
 ## Firewall
 
@@ -53,7 +56,7 @@ sudo ufw allow from 192.168.1.0/24 to any port 3000 proto tcp
 sudo ufw status
 ```
 
-Replace the subnet with the actual homelab network. Do not open port 3000 to the public internet for this no-login alpha.
+Replace the subnet with the actual homelab network. Do not open port 3000 directly to the public internet; use HTTPS and a hardened reverse proxy for broader access.
 
 ## Updates
 
@@ -101,6 +104,12 @@ If the app reports that the database is unreachable, confirm the `db` container 
 
 If the page is not reachable remotely, check the VM's IP, UFW rules, hypervisor network mode, and whether the port is published with `docker compose ps`.
 
-## Future authentication
+## Authentication and credential rotation
 
-Google authentication is intentionally not part of this alpha. Before exposing the service outside a trusted network, add authentication and household authorization. The database already keeps household ownership fields so that the future identity layer can replace the current fixed `default` household without changing the recipe, pantry, or meal-plan concepts.
+Google authentication and multi-household authorization are intentionally future work. To rotate the administrator credential, generate a new password hash, update `.env`, and recreate the app container. Existing sessions remain valid until expiry; revoke all active sessions during a maintenance window with:
+
+```bash
+docker compose exec db psql -U mealplan -d mealplan -c 'DELETE FROM auth_sessions;'
+```
+
+The database already keeps household ownership fields so a future identity layer can replace the fixed `default` household without replacing the recipe, pantry, or meal-plan concepts.
