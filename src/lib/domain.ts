@@ -22,7 +22,7 @@ export type IngredientInput = {
   defaultStore?: StoreCode | null;
 };
 export type RecipeIngredient = IngredientInput;
-export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[]; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null; tags?: unknown; roles?: unknown; role?: unknown };
+export type RecipeInput = { name: string; servings: number; instructions: string; ingredients: IngredientInput[]; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null; caloriesPerServing?: number | null; carbsPerServing?: number | null; fatPerServing?: number | null; proteinPerServing?: number | null; sodiumPerServing?: number | null; tags?: unknown; roles?: unknown; role?: unknown };
 export type PlannedRecipe = { id: string; name: string; servings: number; ingredients: IngredientInput[]; plannedServings?: number; scheduledDate?: string; mealSlot?: MealSlot; componentType?: RecipeRole; componentPosition?: number };
 export type PantryInput = { name: string; quantity: number; unit: string; location: string; expiryDate?: string | Date | null; allowGeneric?: boolean; requiredBrand?: string | null };
 export type GeneratedGroceryItem = {
@@ -248,6 +248,10 @@ export function validateRecipe(input: RecipeInput) {
   if (!Number.isInteger(input.servings) || input.servings < 1) errors.servings = "Servings must be a positive whole number.";
   if (input.prepTimeMinutes !== undefined && input.prepTimeMinutes !== null && (!Number.isInteger(input.prepTimeMinutes) || input.prepTimeMinutes < 0)) errors.prepTimeMinutes = "Prep time must be a non-negative whole number.";
   if (input.cookTimeMinutes !== undefined && input.cookTimeMinutes !== null && (!Number.isInteger(input.cookTimeMinutes) || input.cookTimeMinutes < 0)) errors.cookTimeMinutes = "Cook time must be a non-negative whole number.";
+  for (const [field, label] of [["caloriesPerServing", "Calories"], ["carbsPerServing", "Carbohydrates"], ["fatPerServing", "Fat"], ["proteinPerServing", "Protein"], ["sodiumPerServing", "Sodium"]] as const) {
+    const value = input[field];
+    if (value !== undefined && value !== null && (!Number.isFinite(value) || value < 0)) errors[field] = `${label} per serving must be zero or greater.`;
+  }
   if (!Array.isArray(input.ingredients) || !input.ingredients.length) errors.ingredients = "Add at least one ingredient.";
   if (!Array.isArray(input.ingredients)) return errors;
   input.ingredients.forEach((ingredient, index) => {

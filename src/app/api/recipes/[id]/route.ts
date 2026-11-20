@@ -36,7 +36,7 @@ export async function PATCH(request: Request, { params }: RecipeRouteContext) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return NextResponse.json({ error: "Recipe must be an object." }, { status: 400 });
   }
-  const candidate = input as { name: string; servings: number; instructions?: string; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null; ingredients?: unknown; tags?: unknown; roles?: unknown; role?: unknown };
+  const candidate = input as { name: string; servings: number; instructions?: string; prepTimeMinutes?: number | null; cookTimeMinutes?: number | null; caloriesPerServing?: number | null; carbsPerServing?: number | null; fatPerServing?: number | null; proteinPerServing?: number | null; sodiumPerServing?: number | null; ingredients?: unknown; tags?: unknown; roles?: unknown; role?: unknown };
   if (candidate.roles !== undefined && !Array.isArray(candidate.roles)) {
     return NextResponse.json({ error: "Recipe roles must be an array." }, { status: 400 });
   }
@@ -57,8 +57,19 @@ export async function PATCH(request: Request, { params }: RecipeRouteContext) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid recipe metadata." }, { status: 400 });
   }
 
+  const nutritionColumns = [["caloriesPerServing", "calories_per_serving"], ["carbsPerServing", "carbs_per_serving"], ["fatPerServing", "fat_per_serving"], ["proteinPerServing", "protein_per_serving"], ["sodiumPerServing", "sodium_per_serving"]] as const;
+  const nutritionAssignments: string[] = [];
+  const nutritionValues: unknown[] = [];
+  for (const [field, column] of nutritionColumns) {
+    if (Object.prototype.hasOwnProperty.call(candidate, field)) {
+      nutritionAssignments.push(`${column} = $${6 + nutritionValues.length}`);
+      nutritionValues.push(candidate[field] ?? null);
+    }
+  }
+  const updateColumns = nutritionAssignments.length ? `, ${nutritionAssignments.join(", ")}` : "";
+
   const found = await withTransaction(async (client) => {
-    const updated = await client.query("UPDATE recipes SET name = $1, servings = $2, instructions = $3, prep_time_minutes = $4, cook_time_minutes = $5 WHERE id = $6 AND household_id = 'default' RETURNING id", [candidate.name.trim(), candidate.servings, candidate.instructions ?? "", candidate.prepTimeMinutes ?? null, candidate.cookTimeMinutes ?? null, id]);
+    const updated = await client.query(`UPDATE recipes SET name = $1, servings = $2, instructions = $3, prep_time_minutes = $4, cook_time_minutes = $5${updateColumns} WHERE id = $${6 + nutritionValues.length} AND household_id = 'default' RETURNING id`, [candidate.name.trim(), candidate.servings, candidate.instructions ?? "", candidate.prepTimeMinutes ?? null, candidate.cookTimeMinutes ?? null, ...nutritionValues, id]);
     if (!updated.rowCount) return false;
     await client.query("DELETE FROM ingredients WHERE recipe_id = $1", [id]);
     for (const ingredient of ingredients) {

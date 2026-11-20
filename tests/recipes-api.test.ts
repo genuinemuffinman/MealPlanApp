@@ -134,6 +134,17 @@ describe("PATCH /api/recipes/[id]", () => {
     await expect(PATCH(new Request("http://localhost/api/recipes/recipe-1", { method: "PATCH", body: JSON.stringify(validPayload) }), { params: Promise.resolve({ id: "recipe-1" }) })).rejects.toBe(failure);
     expect(query).not.toHaveBeenCalled();
   });
+
+  it("updates supplied nutrition values while preserving omitted values for legacy edits", async () => {
+    const clientQuery = vi.fn().mockResolvedValueOnce({ rowCount: 1, rows: [{ id: "recipe-1" }] }).mockResolvedValue({ rowCount: 1, rows: [] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+    query.mockResolvedValue({ rows: [{ id: "recipe-1", ingredients: [], tags: [], roles: ["ENTREE"] }] });
+    await PATCH(new Request("http://localhost/api/recipes/recipe-1", { method: "PATCH", body: JSON.stringify({ name: "Soup", servings: 2, caloriesPerServing: 350, ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }] }) }), { params: Promise.resolve({ id: "recipe-1" }) });
+    expect(clientQuery).toHaveBeenNthCalledWith(1, expect.stringContaining("calories_per_serving = $6"), ["Soup", 2, "", null, null, 350, "recipe-1"]);
+    clientQuery.mockClear();
+    await PATCH(new Request("http://localhost/api/recipes/recipe-1", { method: "PATCH", body: JSON.stringify({ name: "Soup", servings: 2, ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }] }) }), { params: Promise.resolve({ id: "recipe-1" }) });
+    expect(clientQuery).toHaveBeenNthCalledWith(1, expect.not.stringContaining("calories_per_serving"), ["Soup", 2, "", null, null, "recipe-1"]);
+  });
 });
 
 describe("recipe metadata API", () => {
@@ -143,6 +154,27 @@ describe("recipe metadata API", () => {
     newId.mockReset().mockReturnValue("generated-id");
   });
 
+  it("persists optional per-serving nutrition values when creating a recipe", async () => {
+    const clientQuery = vi.fn().mockResolvedValue({ rowCount: 1, rows: [] });
+    withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
+
+    const response = await POST(new Request("http://localhost/api/recipes", {
+      method: "POST",
+      body: JSON.stringify({ name: "Nutrition Soup", servings: 4, caloriesPerServing: 320, carbsPerServing: 28.5, fatPerServing: 12, proteinPerServing: 24, sodiumPerServing: 680, ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }] }),
+    }));
+
+    expect(response.status).toBe(201);
+    expect(clientQuery).toHaveBeenCalledWith(expect.stringContaining("calories_per_serving"), ["generated-id", "Nutrition Soup", 4, "", null, null, 320, 28.5, 12, 24, 680]);
+  });
+
+  it("rejects negative nutrition values before entering a transaction", async () => {
+    const response = await POST(new Request("http://localhost/api/recipes", {
+      method: "POST", body: JSON.stringify({ name: "Soup", servings: 2, caloriesPerServing: -1, ingredients: [{ name: "Salt", quantity: 1, unit: "tsp" }] }),
+    }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).fieldErrors).toHaveProperty("caloriesPerServing");
+    expect(withTransaction).not.toHaveBeenCalled();
+  });
   it("creates a recipe with deduplicated tags and the default entree role", async () => {
     const clientQuery = vi.fn().mockResolvedValue({ rowCount: 1, rows: [] });
     withTransaction.mockImplementation(async (work: (client: { query: typeof clientQuery }) => unknown) => work({ query: clientQuery }));
