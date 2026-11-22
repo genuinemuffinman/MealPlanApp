@@ -2,8 +2,6 @@
 
 MealPlan is a self-hosted web application for managing household recipes, pantry inventory, and a ten-day meal plan.
 
-This repository is now **web-first**. The previous Android implementation has been removed from `main` so development can focus on the web application.
-
 ## Alpha status
 
 The current alpha supports:
