@@ -9,10 +9,13 @@ This repository is now **web-first**. The previous Android implementation has be
 The current alpha supports:
 
 - Creating recipes with servings, ingredients, quantities, units, and instructions
+- Editing and deleting recipes, including replacing their ingredients and metadata
+- Recording optional per-serving nutrition: calories, carbohydrates, fat, protein, and sodium
 - Tracking pantry, fridge, and freezer inventory
 - Recording decimal quantities, units, and optional expiry dates
+- Editing and deleting pantry items with household-scoped mutations
 - Assigning saved recipes across exactly ten consecutive meal-plan days
-- Generating an offline grocery list grouped by store, with recipe ingredient constraints and household store defaults
+- Generating an offline grocery list grouped by store from only the current ten-day plan window, with recipe ingredient constraints and household store defaults
 - Adding manual grocery items with a name, quantity, unit, store, and note
 - Marking generated and manual grocery items as purchased, then explicitly regenerating to reconcile purchased state
 - Choosing System, Light, or Dark display mode, with the selection retained across reloads
@@ -97,10 +100,18 @@ The tests cover the core validation rules and ten-day date generation. The Docke
 
 - `/` — recipe, pantry, and ten-day plan interface
 - `/api/health` — database/application health check
+- `/login` — administrator sign-in interface
+- `/api/auth/login` — create an authenticated session
+- `/api/auth/logout` — revoke the current session
+- `/api/auth/session` — report current authentication status
 - `/api/recipes` — recipe list/create API
+- `/api/recipes/[id]` — recipe update/delete API
 - `/api/pantry` — pantry list/create API
+- `/api/pantry/[id]` — pantry update/delete API
 - `/api/meal-plan` — ten-day plan list/assignment API
 - `/api/grocery-list` — generated grocery items from planned recipes and pantry stock (`livePrices: false`)
+- `/api/grocery-list/regenerate` — reconcile purchased/generated grocery state
+- `/api/grocery-items` and `/api/grocery-items/[id]` — manual and generated grocery-item APIs
 - `/api/store-preferences` — household store-default preferences
 
 The grocery list is intentionally offline in this alpha: it does not fetch live prices, inventory, or retailer data. Generated-item store overrides in the interface are presentation-only; manual item store values are persisted with the manual item.
@@ -139,8 +150,7 @@ docs/ALPHA_TESTING.md             Manual acceptance checklist
 
 ## Planned next steps
 
-1. Add edit and delete flows for recipes and pantry items.
-2. Add live grocery price checks (not yet implemented).
-3. Add strict API schemas and controlled database migrations.
-4. Add Google authentication and household authorization.
-5. Add an Expo/React Native mobile client using the same backend and domain rules.
+1. Add live grocery price checks (not yet implemented).
+2. Add stricter API schemas and a controlled migration/release process.
+3. Add Google authentication and household authorization.
+4. Add an Expo/React Native mobile client using the same backend and domain rules.
