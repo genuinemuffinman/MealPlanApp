@@ -17,6 +17,7 @@ The current alpha supports:
 - Adding manual grocery items with a name, quantity, unit, store, and note
 - Marking generated and manual grocery items as purchased, then explicitly regenerating to reconcile purchased state
 - Choosing System, Light, or Dark display mode, with the selection retained across reloads
+- First-run onboarding for empty households, with a recipe-start action and dismissible local state
 - PostgreSQL persistence
 - Docker Compose deployment for an Ubuntu Server VM
 
@@ -63,7 +64,7 @@ Read the complete deployment guide before exposing the service:
 - [`docs/SELF_HOSTING_UBUNTU.md`](docs/SELF_HOSTING_UBUNTU.md)
 - [`docs/ALPHA_TESTING.md`](docs/ALPHA_TESTING.md)
 
-The deployment guide includes VM prerequisites, firewall rules, upgrades, backups, restores, troubleshooting, authentication setup, and HTTPS requirements.
+The deployment guide includes VM prerequisites, firewall rules, upgrades, backups, integrity verification, restores, troubleshooting, authentication setup, and HTTPS requirements.
 
 ## Local development
 
@@ -89,6 +90,7 @@ npm start
 
 ```bash
 npm test -- --run
+npm run lint
 npm run build
 ```
 
@@ -126,13 +128,23 @@ Use the theme control to select **System**, **Light**, or **Dark**. System follo
 
 ## Backup
 
-The backup helper creates a compressed PostgreSQL dump:
+The backup helper creates a compressed PostgreSQL custom-format dump. Custom format allows `pg_restore` to verify and restore the archive safely:
 
 ```bash
 ./scripts/backup-db.sh /opt/mealplan-backups
+./scripts/verify-backup.sh /opt/mealplan-backups/mealplan-YYYYMMDD-HHMMSS.dump.gz
 ```
 
-Do not run `docker compose down -v` unless you intentionally want to delete the alpha database volume.
+The backup is written to a temporary file, checked with `gzip -t`, restricted to mode `600`, and renamed into place only after validation. Copy verified backups off the VM periodically and test a restore on a separate database or VM.
+
+To restore the running database, verify the archive first, then explicitly opt in to the destructive restore:
+
+```bash
+./scripts/verify-backup.sh /opt/mealplan-backups/mealplan-YYYYMMDD-HHMMSS.dump.gz
+CONFIRM_RESTORE=YES ./scripts/restore-db.sh /opt/mealplan-backups/mealplan-YYYYMMDD-HHMMSS.dump.gz
+```
+
+The restore helper refuses to run without `CONFIRM_RESTORE=YES`. It uses `pg_restore --clean --if-exists`, so back up the current database before replacing it. Do not run `docker compose down -v` unless you intentionally want to delete the alpha database volume.
 
 ## Repository layout
 
@@ -142,6 +154,8 @@ src/app/api/                      Recipe, pantry, meal-plan, and health endpoint
 src/lib/domain.ts                 Validation and calendar-domain rules
 src/lib/db.ts                     PostgreSQL connection and schema initialization
 scripts/backup-db.sh              PostgreSQL backup helper
+scripts/verify-backup.sh          Backup integrity checker
+scripts/restore-db.sh             Explicitly confirmed restore helper
 docs/SELF_HOSTING_UBUNTU.md      Ubuntu VM deployment guide
 docs/ALPHA_TESTING.md             Manual acceptance checklist
 ```

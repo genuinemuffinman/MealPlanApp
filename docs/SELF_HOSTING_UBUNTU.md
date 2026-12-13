@@ -8,13 +8,17 @@ This alpha is designed for a private Ubuntu Server VM. It uses a configured admi
 - A VM with at least 2 GB RAM and 10 GB free disk for the initial alpha
 - A fixed LAN address or DNS name for the VM
 - SSH access with a sudo-capable account
+- Git
 - Docker Engine and the Docker Compose plugin
+- Node.js 22 or newer, used to generate the administrator password hash and session secret
 
 Install Docker using Docker's official Ubuntu instructions, then verify:
 
 ```bash
+git --version
 docker --version
 docker compose version
+node --version
 ```
 
 ## Deploy the alpha
@@ -74,22 +78,27 @@ The PostgreSQL data is stored in the named `mealplan-db` Docker volume and is no
 
 ## Backups and restore
 
-Create a timestamped compressed dump:
+Create a timestamped compressed PostgreSQL custom-format dump and verify its integrity:
 
 ```bash
 ./scripts/backup-db.sh /opt/mealplan-backups
+./scripts/verify-backup.sh /opt/mealplan-backups/mealplan-YYYYMMDD-HHMMSS.dump.gz
 ```
 
-The script reads the database password from `.env` and writes a `.sql.gz` file. Copy backups off the VM periodically.
+The script reads the database password from `.env` and writes a `.dump.gz` file. It validates the gzip stream, writes atomically, and sets mode `600`. Copy verified backups off the VM periodically and retain enough history to recover from an unnoticed bad update.
 
-To restore into the running database:
+To restore into the running database, verify the archive and explicitly confirm the destructive operation:
 
 ```bash
-gunzip -c /opt/mealplan-backups/mealplan-YYYYMMDD-HHMMSS.sql.gz | \
-  docker compose exec -T db psql -U mealplan -d mealplan
+./scripts/verify-backup.sh /opt/mealplan-backups/mealplan-YYYYMMDD-HHMMSS.dump.gz
+CONFIRM_RESTORE=YES ./scripts/restore-db.sh /opt/mealplan-backups/mealplan-YYYYMMDD-HHMMSS.dump.gz
 ```
 
-Test restores on a separate database or VM before relying on them.
+The restore helper refuses to run without `CONFIRM_RESTORE=YES` and uses `pg_restore --clean --if-exists`. Always create a fresh backup before replacing a live database. Test restores on a separate database or VM before relying on them.
+
+For scheduled off-host backups, run the backup and verification from a protected system timer or cron job, then copy only verified `.dump.gz` files to storage that is separate from the VM. Keep `.env` and database credentials out of the backup destination's web-accessible paths.
+
+For a restore drill, first create a disposable separate Compose deployment or VM with its own `.env` and database volume. Run the restore command from that deployment so the helper targets the disposable `db` service; do not use the live deployment for a test restore.
 
 ## Logs and troubleshooting
 

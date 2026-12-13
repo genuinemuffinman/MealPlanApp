@@ -32,11 +32,20 @@
 - [ ] Run `docker compose restart`.
 - [ ] Confirm recipes, pantry items, and assignments remain after restart.
 - [ ] Sign out and confirm the application returns to `/login`.
-- [ ] Run the backup script and confirm a `.sql.gz` file is created.
+- [ ] Run the backup script and confirm a `.dump.gz` file is created.
+- [ ] Run `./scripts/verify-backup.sh` against the dump and receive an integrity-verified response.
+- [ ] Create a disposable separate Compose deployment or VM with its own `.env` and database volume, then run `CONFIRM_RESTORE=YES ./scripts/restore-db.sh ...` from that deployment. Rerun the health check and confirm data is present; do not run a restore drill against the live deployment.
+
+## First-run onboarding
+
+- [ ] With an empty household, confirm the welcome panel explains recipes, pantry inventory, and the 10-day plan.
+- [ ] Confirm **Add your first recipe** opens the recipe form.
+- [ ] Dismiss the welcome panel, reload, and confirm it stays dismissed.
+- [ ] Confirm the app remains usable if browser storage is unavailable.
 
 ## Known alpha limitations
 
 - The current release provides one configured administrator for one household; Google/OIDC and multi-household authorization are future work.
-- The current UI focuses on creation and assignment; editing/deleting records is planned next.
+- The current UI supports recipe and pantry editing/deletion, but this remains an alpha and should be validated in the full smoke test.
 - The app should stay on a trusted LAN/VPN unless it is placed behind HTTPS and a hardened reverse proxy.
 - Full offline synchronization and native mobile apps are not included in this alpha.
